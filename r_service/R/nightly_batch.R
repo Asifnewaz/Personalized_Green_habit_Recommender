@@ -19,14 +19,14 @@ source(here::here("r_service", "R", "forecast_co2.R"),     local = TRUE)
 source(here::here("r_service", "R", "recommend_habits.R"), local = TRUE)
 source(here::here("r_service", "R", "adherence.R"),        local = TRUE)
 
-execute_nightly_batch <- function(n_weeks = 4, horizon_hours = 24, top_n = 5) {
+execute_nightly_batch <- function(n_weeks = 7, horizon_hours = 24, top_n = 5) {
   started_at <- Sys.time()
   message("=== [HEC Nightly Batch] Started at ", format(started_at, "%Y-%m-%d %H:%M:%S %Z"), " ===")
 
   # Step 1: Ingest hourly German electricity mix from SMARD & weight by UBA gCO2/kWh
   grid_df <- ingest_smard_uba_series(n_weeks = n_weeks, save_csv = TRUE)
 
-  # Step 2: Benchmark STL+ETS vs Harmonic ARIMA vs SNAIVE & forecast next 24h
+  # Step 2: Rolling back-test of STL+ETS vs Harmonic ARIMA vs SNAIVE, then forecast next 24h
   fc_res <- run_co2_forecast(horizon_hours = horizon_hours, save_outputs = TRUE)
 
   # Step 3: Refit logistic regression relevance model if >= 30 survey responses exist
@@ -73,7 +73,10 @@ execute_nightly_batch <- function(n_weeks = 4, horizon_hours = 24, top_n = 5) {
     smard_hours_ingested   = nrow(grid_df),
     winning_forecast_model = fc_res$metrics$model[1],
     forecast_rmse_gco2     = fc_res$metrics$RMSE[1],
-    green_windows_next_24h = sum(fc_res$forecast$is_green_window, na.rm = TRUE),
+    backtest_days          = fc_res$metrics$n_days[1],
+    window_overlap_rate    = fc_res$metrics$window_overlap_rate[1],
+    meets_overlap_target   = fc_res$metrics$meets_overlap_target[1],
+    green_windows_next_24h = length(unique(na.omit(fc_res$forecast$green_window_id))),
     recommender_mode       = recommender_mode,
     catalogue_size         = nrow(load_habits_catalogue()),
     sample_top_habit       = sample_rec$recommendations$habit_id[1]

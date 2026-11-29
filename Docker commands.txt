@@ -1,0 +1,8 @@
+1. Stop the container when you finish working (saves RAM):
+	docker stop hec-r-service
+2. Start it back up anytime (takes ~1 second, no rebuild needed):
+	docker start hec-r-service
+3. Rebuild only if you edit files inside r_service/ (named volumes keep models & outputs):
+	docker build -t hec-r-analytics:latest ./r_service
+	docker rm -f hec-r-service
+	docker run -d --name hec-r-service -p 8001:8001 -v hec-r-models:/app/r_service/models -v hec-r-outputs:/app/r_service/outputs hec-r-analytics:latest

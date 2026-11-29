@@ -8,15 +8,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     zlib1g-dev \
     && rm -rf /var/lib/apt/lists/*
 
+# Install only the CRAN packages actually used by r_service/
 RUN R -e "install.packages(c( \
-    'plumber', 'jsonlite', 'dplyr', 'tidyr', 'readr', \
-    'lubridate', 'httr2', 'tsibble', 'feasts', 'fable', \
-    'forecast', 'here', 'testthat' \
+    'plumber', 'jsonlite', 'dplyr', 'tidyr', 'readr', 'purrr', \
+    'lubridate', 'httr2', 'forecast', 'here', 'testthat' \
     ), repos = 'https://cloud.r-project.org/')"
 
 WORKDIR /app
 COPY . /app/r_service
-RUN touch /app/.here
+RUN touch /app/.here && mkdir -p /app/r_service/models /app/r_service/outputs
+
+# Persist trained models (relevance_glm.rds) and nightly forecast outputs across rebuilds
+VOLUME ["/app/r_service/models", "/app/r_service/outputs"]
 
 EXPOSE 8001
 

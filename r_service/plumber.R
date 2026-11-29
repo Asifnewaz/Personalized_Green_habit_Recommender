@@ -16,7 +16,7 @@ source(here::here("r_service", "R", "recommend_habits.R"))
 source(here::here("r_service", "R", "adherence.R"))
 
 #* @apiTitle Home Energy Coach - R Analytics Microservice
-#* @apiDescription Decoupled R 4.6.2 batch analytics engine (SMARD+UBA ingestion, time-series CO2 forecasting, habit recommendations, and adherence tracking).
+#* @apiDescription Decoupled R batch analytics engine (SMARD+UBA ingestion, time-series CO2 forecasting, habit recommendations, and adherence tracking). The running R version is reported by GET /health.
 
 #* Health check endpoint for Docker / FastAPI readiness probes
 #* @get /health
@@ -30,13 +30,13 @@ function() {
   )
 }
 
-#* Trigger the nightly analytics batch pipeline (Proposal Table VI)
-#* @param n_weeks:int Number of historical SMARD weeks to ingest (default: 4)
+#* Trigger the nightly analytics batch pipeline
+#* @param n_weeks:int Number of historical SMARD weeks to ingest (default: 7, gives a 4-week back-test)
 #* @param horizon_hours:int Forecast horizon in hours (default: 24)
 #* @param top_n:int Top recommendations per user (default: 5)
 #* @post /jobs/nightly
 #* @serializer unboxedJSON
-function(res, n_weeks = 4, horizon_hours = 24, top_n = 5) {
+function(res, n_weeks = 7, horizon_hours = 24, top_n = 5) {
   tryCatch({
     result <- execute_nightly_batch(
       n_weeks       = as.integer(n_weeks),
@@ -51,22 +51,21 @@ function(res, n_weeks = 4, horizon_hours = 24, top_n = 5) {
   })
 }
 
-#* Return stored next-day hourly CO2 forecast and ranked 3-hour green windows
+#* Return stored next-day hourly CO2 forecast and up to three 3-hour green windows
 #* @get /green-hours
 #* @serializer unboxedJSON
 function(res) {
-  fc_path <- here::here("r_service", "outputs", "co2_forecast_24h.csv")
-  if (!file.exists(fc_path)) {
+  snap <- read_forecast_snapshot()
+  if (is.null(snap)) {
     res$status <- 404L
     return(list(status = "unavailable", message = "No forecast snapshot found; run POST /jobs/nightly first."))
   }
-  fc_df <- read_csv(fc_path, show_col_types = FALSE)
   list(
     status     = "ok",
-    issue_time = fc_df$issue_time[1],
-    expiry     = fc_df$expiry[1],
-    is_stale   = as.logical(fc_df$is_stale[1]),
-    hours      = fc_df
+    issue_time = format(snap$issue_time, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+    expiry     = format(snap$expiry, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
+    is_stale   = snap$is_stale,
+    hours      = snap$df
   )
 }
 
@@ -75,19 +74,22 @@ function(res) {
 #* @serializer unboxedJSON
 function(req, res) {
   profile <- tryCatch(jsonlite::fromJSON(req$postBody), error = function(e) list())
-  fc_path <- here::here("r_service", "outputs", "co2_forecast_24h.csv")
+  snap    <- read_forecast_snapshot()
 
-  fc_summary <- if (file.exists(fc_path)) {
-    fc_df <- read_csv(fc_path, show_col_types = FALSE)
+  # An expired forecast must not drive savings estimates; fall back to defaults
+  use_snapshot <- !is.null(snap) && !snap$is_stale
+  fc_summary <- if (use_snapshot) {
     list(
-      usual_intensity_g      = mean(fc_df$forecast_co2_g, na.rm = TRUE),
-      best_green_intensity_g = min(fc_df$window_3h_avg_g, na.rm = TRUE)
+      usual_intensity_g      = mean(snap$df$forecast_co2_g, na.rm = TRUE),
+      best_green_intensity_g = min(snap$df$window_3h_avg_g, na.rm = TRUE)
     )
   } else {
     list(usual_intensity_g = 420, best_green_intensity_g = 210)
   }
 
-  recommend_habits(profile = profile, forecast_summary = fc_summary, top_n = 5)
+  out <- recommend_habits(profile = profile, forecast_summary = fc_summary, top_n = 5)
+  out$forecast_source <- if (use_snapshot) "latest_forecast" else "default_intensities"
+  out
 }
 
 #* Return opportunity-based habit adherence status (forming, stable, at_risk)
@@ -107,7 +109,7 @@ function(req, res) {
   )
 }
 
-#* Return stored model evaluation metrics (MAE, RMSE, MAPE)
+#* Return stored forecast back-test metrics (MAE, RMSE, MAPE, green-window overlap)
 #* @get /evaluation
 #* @serializer unboxedJSON
 function(res) {

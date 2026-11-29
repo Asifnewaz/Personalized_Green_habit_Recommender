@@ -3,7 +3,7 @@
 **Course:** High Integrity Systems (WS 2026/27) — Frankfurt University of Applied Sciences  
 **Supervisor:** Prof. Dr. Christina Andersson  
 **Authors:** Madhusudan Ambulkar, Zafar, Newaz  
-**Sprint:** Sprint 2 (Architecture & Modelling)
+**Sprint:** Sprint 2–3 (Architecture, Modelling & R Analytics Implementation)
 
 ---
 
@@ -11,27 +11,27 @@
 
 The **Home Energy Coach** employs a decoupled, four-tier client-server architecture designed for high integrity, strict separation of concerns, and green software efficiency:
 
-1. **Presentation Layer (Native iOS Client — SwiftUI):** Handles student onboarding, 168-bit weekly schedule configuration, personalized habit recommendation cards, and daily check-in interactions. Communicates exclusively over HTTPS/JSON with the API Gateway.
+1. **Presentation Layer (Native iOS Client — SwiftUI):** Handles student onboarding, weekly schedule configuration, personalized habit recommendation cards (12-habit catalogue), and daily check-in interactions. Communicates exclusively over HTTPS/JSON with the API Gateway.
 2. **Application & API Gateway Layer (Python FastAPI):** Acts as the central orchestrator, authentication boundary, request validator (Pydantic schemas), and asynchronous job scheduler. Isolates the iOS client from direct database access and R microservice internals.
-3. **Persistence Layer (PostgreSQL):** Relational source of truth storing normalized user household profiles (`users`), habit catalogs (`habits`), user commitments (`commitments`), longitudinal check-ins (`checkins`), cached SMARD grid intensity series (`grid_intensity`), and precomputed recommendation scores (`recommendations`).
-4. **Analytical & ML Microservice Layer (Containerized R + `plumber`):** Executes time series analysis (ARIMA/ETS/STL decomposition), association rule mining, collaborative filtering, and external SMARD grid ingestion.
+3. **Persistence Layer (PostgreSQL):** Relational source of truth storing normalized user household profiles (`users`), the 12-habit catalogue (`habits`), user commitments (`commitments`), longitudinal check-ins (`checkins`), cached SMARD grid intensity series (`grid_intensity`), and forecast/recommendation outputs (`recommendations`).
+4. **Analytical & ML Microservice Layer (Containerized R + `plumber`):** Executes SMARD + UBA grid ingestion, multi-seasonal time series forecasting (MSTL, STL+ETS, Harmonic ARIMA), logistic-regression habit recommendation (with documented hand-set fallback weights), and opportunity-based habit adherence evaluation.
 
 ---
 
 ## 2. Core Architectural Constraints & Design Justifications
 
-### 2.1 Strict Separation of `plumber` Transport vs. Domain R Packages
-Per supervisor architectural review, **`plumber` is restricted strictly to REST endpoint routing, HTTP request parsing, and JSON serialization**. No statistical, data-wrangling, or machine learning logic is permitted inside `plumber.R` endpoint definitions. All analytical execution is encapsulated within modular, unit-tested internal R scripts and specialized CRAN packages:
-* **Data Ingestion & Wrangling:** `dplyr`, `tidyr`, `lubridate`, `httr2` / `bunddev` (Bundesnetzagentur SMARD API Filter 1223).
-* **Time Series Analysis & Forecasting:** `forecast` / `fable` + `tsibble` (STL decomposition, ARIMA, and ETS models on hourly SMARD grid $\text{CO}_2$ intensity and longitudinal user check-in adherence trends).
-* **Habit Recommendation & Pattern Mining:** `recommenderlab` (collaborative filtering on check-in histories) and `arules` (frequent habit co-adoption rules).
-* **Statistical Calibration:** `stats` ($\text{CO}_2$ savings estimation anchored to UBA $344\text{ g CO}_2/\text{kWh}$ and Stromspiegel 2025 baselines).
+### 2.1 Strict Separation of `plumber` Transport vs. Domain R Modules
+Per supervisor architectural review, **`plumber` is restricted strictly to REST endpoint routing, HTTP request parsing, and JSON serialization**. No statistical, data-wrangling, or machine learning logic is permitted inside `plumber.R` endpoint definitions. All analytical execution is encapsulated within modular, unit-tested internal R scripts (`r_service/R/`) and CRAN packages:
+* **Data Ingestion & Wrangling:** `dplyr`, `tidyr`, `readr`, `purrr`, `lubridate`, `httr2` (10 Bundesnetzagentur SMARD per-source generation filters weighted by official UBA emission factors, with shared grid-status bands in `grid_status.R`).
+* **Time Series Analysis & Forecasting:** `forecast` (multi-seasonal 24h/168h MSTL decomposition, rolling-origin 4-week back-testing of STL+ETS, Harmonic ARIMA, and 24h seasonal naive, plus non-overlapping 3-hour green window selection).
+* **Habit Recommendation & Calibration:** `stats::glm` (binomial logistic regression trained on habit-relevance survey ratings with a documented hand-set weight fallback until $\ge 30$ respondents exist; CO₂ savings normalized to $\text{kg CO}_2/\text{year}$ using carrier-specific UBA/heating emission factors).
+* **Adherence Tracking:** `dplyr`, `lubridate` (opportunity-based weekly adherence rules classifying habits as `forming`, `stable`, or `at_risk` to control prompt fading and resumption).
 
 ### 2.2 Green Software Engineering: Scheduled Nightly Batch Execution
-Rather than running computationally expensive ML training and recommendation scoring synchronously on every mobile API request, the system enforces an **asynchronous nightly batch execution pattern**:
-* **Low-Carbon Compute Alignment:** Scheduled jobs trigger during off-peak overnight windows (e.g., `02:00 CET`), avoiding daytime peak grid load and minimizing idle container CPU wake-ups.
-* **Sub-50ms Mobile Latency:** During daytime usage, the iOS app reads precomputed, ranked habit recommendations directly from PostgreSQL via FastAPI without invoking R compute.
-* **Fault Isolation:** If the R analytics container experiences a transient SMARD API timeout, the iOS client degrades gracefully by serving the previous night's cached recommendations from PostgreSQL.
+Rather than running computationally expensive SMARD downloads, rolling back-tests, and model training synchronously on every mobile API request, the system enforces an **asynchronous nightly batch execution pattern**:
+* **Low-Carbon Compute Alignment:** Scheduled jobs trigger `POST /jobs/nightly` during off-peak overnight windows (e.g., `02:00 CET`), avoiding daytime peak grid load and minimizing idle container CPU wake-ups.
+* **Fast Daytime Lookups:** During daytime usage, `GET /green-hours`, `GET /evaluation`, `POST /recommendations`, and `POST /habit-trends` serve cached forecast snapshots (with read-time staleness checks against `expiry`) or lightweight scoring without retraining models.
+* **Fault Isolation:** If the R analytics container experiences a transient SMARD API timeout, the service degrades gracefully by serving the last cached forecast snapshot flagged with `is_stale = true` (and falling back to default grid intensities for on-demand recommendations).
 
 ---
 
@@ -42,8 +42,8 @@ Rather than running computationally expensive ML training and recommendation sco
 | **Mobile Client** | SwiftUI (iOS) | Onboarding form, schedule picker, habit feed, daily check-in logging |
 | **Backend API** | Python FastAPI | JWT auth, CRUD endpoints, Pydantic validation, nightly cron trigger |
 | **Database** | PostgreSQL 16 | ACID persistence for user profiles, check-ins, SMARD cache, ML outputs |
-| **Analytics Service** | R 4.6.2 + `plumber` (Docker) | Thin HTTP wrapper invoking batch R pipelines (`forecast`/`fable`, `recommenderlab`, `arules`) |
-| **External Data** | SMARD REST API | Hourly German electricity generation mix (Filter 1223) |
+| **Analytics Service** | R 4.4.2 (Docker) + `plumber` | Thin HTTP wrapper exposing `/health`, `/jobs/nightly`, `/green-hours`, `/recommendations`, `/habit-trends`, `/evaluation` (`forecast`, `stats::glm`, `dplyr`, `httr2`) |
+| **External Data** | SMARD REST API | Hourly German electricity generation mix across 10 energy-source filters weighted by UBA emission factors |
 
 ---
 
@@ -51,6 +51,6 @@ Rather than running computationally expensive ML training and recommendation sco
 
 All source diagrams are maintained as version-controlled PlantUML files under `docs/uml/`:
 * `01_use_case.puml` — Student, Backend Scheduler, and External SMARD API interactions.
-* `02_class_diagram.puml` — Domain entities (`User`, `Habit`, `Commitment`, `CheckIn`, `GridIntensity`, `Recommendation`) and R service boundary.
-* `03_activity_diagram.puml` — End-to-end onboarding, nightly batch recommendation pipeline, and daily check-in workflow.
-* `04_sequence_diagram.puml` — Synchronous mobile check-in flow vs. asynchronous nightly batch ML execution flow.
+* `02_class_diagram.puml` — Domain entities (`User`, `Habit`, `Commitment`, `CheckIn`, `GridIntensity`, `Recommendation`) and R service boundary (`PlumberRouter` + `AnalyticsEngine`).
+* `03_activity_diagram.puml` — End-to-end onboarding, nightly batch forecast/training pipeline, and daily check-in workflow.
+* `04_sequence_diagram.puml` — Synchronous mobile recommendation/check-in flow vs. asynchronous nightly batch execution flow.

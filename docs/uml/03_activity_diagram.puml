@@ -3,7 +3,7 @@ skinparam shadowing false
 
 |Student (SwiftUI App)|
 start
-:Complete Onboarding Form\n(Flat Type, Appliances, 168-bit Schedule);
+:Complete Onboarding Form\n(Flat Type, Heating, Appliances, Schedule);
 
 |FastAPI Backend|
 :Validate Payload (Pydantic);
@@ -13,24 +13,24 @@ start
 :Trigger Nightly Analytics Job;
 
 |R Analytics Microservice|
-:Plumber receives POST /batch/recompute;
-:Fetch Latest SMARD Grid Data (httr2);
-:Compute Hourly CO2 Intensity Curve;
-fork
-  :Run Time Series Analysis & Forecasting\n(forecast / fable / tsibble: ARIMA, ETS, STL);
-fork again
-  :Generate Habit Scores via CF & Rules\n(recommenderlab / arules);
-end fork
-:Match Clean Grid Windows with\nUser 168-bit Home Availability;
-:Persist Ranked Recommendations to PostgreSQL;
+:Plumber receives POST /jobs/nightly;
+:Fetch 10 SMARD Sources & Apply UBA Weights (httr2);
+:Run MSTL + 4-Week Rolling Back-Test\n(STL+ETS vs Harmonic ARIMA vs SNAIVE);
+:Forecast Next 24h & Pick 3 Non-Overlapping 3h Windows;
+if (>= 30 survey responses available?) then (yes)
+  :Refit Binomial GLM Relevance Model (stats::glm);
+else (no)
+  :Keep Hand-Set Weight Fallback;
+endif
+:Persist Forecast, Metrics & Model Snapshot;
 
 |Student (SwiftUI App)|
-:Open App & View Daily Habit Cards;
+:Open App & View Green Hours + Top-5 Habit Cards;
 :Commit to Habit & Complete Action;
 :Submit Daily Check-In;
 
 |FastAPI Backend|
-:Calculate CO2 Saved (kWh * Grid Factor);
-:Store Check-In & Update User Streak;
+:Store Check-In & Update Streak;
+:Query POST /habit-trends for Adherence State\n(forming / stable / at_risk);
 stop
 @enduml

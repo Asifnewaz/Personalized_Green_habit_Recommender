@@ -17,21 +17,27 @@ suppressPackageStartupMessages({
   library(here)
 })
 
+source(here::here("r_service", "R", "grid_status.R"), local = TRUE)
+
 # ------------------------------------------------------------------------------
 # 1. SMARD Filter IDs & Umweltbundesamt (UBA) Emission Factors (gCO2eq / kWh)
 # ------------------------------------------------------------------------------
 smard_uba_lookup <- tibble::tribble(
   ~filter_id, ~source_name,         ~category,     ~uba_gco2_per_kwh,
+  # IDs follow the official SMARD filter list (Bundesnetzagentur):
+  # 1227 = "Sonstige Konventionelle", 1228 = "Sonstige Erneuerbare".
+  # Pumped storage (4070) is excluded on purpose: it re-releases energy that
+  # was already generated (and counted) by other sources.
   1223L,      "lignite",            "fossil",      1075,
   4069L,      "hard_coal",          "fossil",      830,
   4071L,      "natural_gas",        "fossil",      400,
-  1228L,      "other_conventional", "fossil",      700,
+  1227L,      "other_conventional", "fossil",      700,
   4066L,      "biomass",            "renewable",   230,
   1226L,      "hydro",              "renewable",   24,
   1225L,      "wind_offshore",      "renewable",   9,
   4067L,      "wind_onshore",       "renewable",   11,
   4068L,      "solar",              "renewable",   33,
-  1227L,      "other_renewables",   "renewable",   30
+  1228L,      "other_renewables",   "renewable",   30
 )
 
 # ------------------------------------------------------------------------------
@@ -112,12 +118,8 @@ ingest_smard_uba_series <- function(n_weeks = 4, save_csv = TRUE) {
       datetime         = as_datetime(timestamp_ms / 1000, tz = "Europe/Berlin"),
       renewable_share  = round((renewable_gen_mwh / total_gen_mwh) * 100, 2),
       co2_g_per_kwh    = round(total_co2_kg / total_gen_mwh, 2),
-      # Classify clean windows: green (<250 g), moderate (250-400 g), high (>400 g)
-      grid_status      = case_when(
-        co2_g_per_kwh < 250 ~ "green",
-        co2_g_per_kwh <= 400 ~ "moderate",
-        TRUE ~ "high"
-      )
+      # Absolute bands shared with the forecast step (see grid_status.R)
+      grid_status      = classify_grid_status(co2_g_per_kwh)
     ) %>%
     arrange(datetime) %>%
     select(datetime, total_gen_mwh, renewable_gen_mwh, renewable_share, co2_g_per_kwh, grid_status)

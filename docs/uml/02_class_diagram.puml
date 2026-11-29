@@ -9,26 +9,30 @@ package "PostgreSQL Domain Entities" {
     +num_flatmates : Int
     +flat_size_sqm : Float
     +heating_type : Enum {gas, electric, district}
-    +hot_water_type : String
+    +hot_water_type : Enum {central, electric_boiler}
     +has_washing_machine : Bool
     +has_dishwasher : Bool
+    +has_heating_control : Bool
     +baseline_annual_kwh : Float
     +home_schedule : BitString[168]
   }
 
   class Habit {
-    +habit_id : Int
-    +title : String
-    +category : String
-    +requires_appliance : String
-    +est_kwh_saved_per_run : Float
-    +duration_hours : Float
+    +habit_id : String
+    +habit_name : String
+    +category : Enum {timing, reduction, one_time}
+    +frequency : Enum {daily, weekly, once}
+    +req_appliance : String
+    +req_heating_control : Bool
+    +effort_level : Int
+    +energy_kwh_per_action : Float
+    +energy_carrier : Enum {electricity, space_heating, hot_water, mixed}
   }
 
   class Commitment {
     +commitment_id : UUID
     +user_id : UUID
-    +habit_id : Int
+    +habit_id : String
     +start_date : Date
     +target_frequency : Int
     +status : Enum {active, paused, completed}
@@ -37,25 +41,28 @@ package "PostgreSQL Domain Entities" {
   class CheckIn {
     +checkin_id : UUID
     +user_id : UUID
-    +habit_id : Int
+    +habit_id : String
     +timestamp : DateTime
     +co2_saved_kg : Float
     +completed : Bool
   }
 
   class GridIntensity {
-    +timestamp : DateTime
+    +datetime : DateTime
     +total_gen_mwh : Float
-    +est_co2_g_per_kwh : Float
-    +is_clean_window : Bool
+    +renewable_share : Float
+    +co2_g_per_kwh : Float
+    +grid_status : Enum {green, moderate, high}
+    +green_window_id : Int
   }
 
   class Recommendation {
     +rec_id : UUID
     +user_id : UUID
-    +habit_id : Int
-    +score : Float
-    +optimal_window_start : Int
+    +habit_id : String
+    +est_co2_kg_year : Float
+    +predicted_relevance : Float
+    +why_this : String
     +generated_at : DateTime
   }
 
@@ -67,22 +74,27 @@ package "PostgreSQL Domain Entities" {
   Habit "1" -- "0..*" Recommendation : ranked in >
 }
 
-package "Containerized R Microservice" {
+package "Containerized R Microservice (R 4.4.2)" {
   class PlumberRouter <<REST Transport Layer>> {
-    +POST /batch/recompute
     +GET /health
+    +POST /jobs/nightly
+    +GET /green-hours
+    +POST /recommendations
+    +POST /habit-trends
+    +GET /evaluation
     -serializeJSON(result) : JSON
   }
 
-  class AnalyticsEngine <<R Domain Packages>> {
-    +ingestSmardData() : DataFrame
-    +forecastTimeSeries(grid, checkins) : TimeSeriesModel
-    +mineHabitRules(checkins) : AssociationRules
-    +scoreRecommendations(users, grid) : DataFrame
+  class AnalyticsEngine <<R Domain Modules>> {
+    +ingest_smard_uba_series(n_weeks) : DataFrame
+    +run_co2_forecast(horizon_hours) : ForecastResult
+    +train_relevance_glm(survey_df) : GLMModel
+    +recommend_habits(profile, forecast) : RecommendationList
+    +evaluate_habit_adherence(checkins_df) : AdherenceStatus
   }
 
   PlumberRouter --> AnalyticsEngine : delegates compute >
-  AnalyticsEngine ..> GridIntensity : updates
-  AnalyticsEngine ..> Recommendation : writes batch
+  AnalyticsEngine ..> GridIntensity : forecasts & writes
+  AnalyticsEngine ..> Recommendation : scores top 5
 }
 @enduml
