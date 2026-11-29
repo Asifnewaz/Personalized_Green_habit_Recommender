@@ -120,11 +120,13 @@ run_co2_forecast <- function(horizon_hours = 24, save_outputs = TRUE) {
   message("Holdout benchmark complete. Best model by RMSE: ", best_model_name,
           " (RMSE = ", eval_metrics$RMSE[1], " gCO2/kWh, MAE = ", eval_metrics$MAE[1], ")")
   
-  # --- C. Refit on 100% of History & Forecast Next 24 Hours ---
+# --- C. Refit on 100% of History & Forecast Next 24 Hours ---
   full_fcs  <- generate_candidate_forecasts(co2_msts, h = horizon_hours)
   winner_fc <- full_fcs[[best_model_name]]
   
   future_times <- seq(max(grid_df$datetime) + hours(1), by = "1 hour", length.out = horizon_hours)
+  issue_ts     <- format(Sys.time(), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
+  expiry_ts    <- format(max(future_times) + hours(1), "%Y-%m-%dT%H:%M:%SZ", tz = "UTC")
   
   forecast_df <- tibble(
     datetime        = future_times,
@@ -133,11 +135,20 @@ run_co2_forecast <- function(horizon_hours = 24, save_outputs = TRUE) {
     model_used      = best_model_name,
     forecast_co2_g  = round(pmax(15, as.numeric(winner_fc$mean)), 2),
     ci80_lower_g    = round(pmax(10, as.numeric(winner_fc$lower[, 1])), 2),
-    ci80_upper_g    = round(as.numeric(winner_fc$upper[, 1]), 2)
+    ci80_upper_g    = round(as.numeric(winner_fc$upper[, 1]), 2),
+    issue_time      = issue_ts,
+    expiry          = expiry_ts,
+    is_stale        = FALSE
   ) %>%
     mutate(
-      clean_rank      = rank(forecast_co2_g, ties.method = "first"),
-      is_green_window = clean_rank <= 4 | forecast_co2_g < 250
+      clean_rank = rank(forecast_co2_g, ties.method = "first"),
+      # Contiguous 3-hour rolling average intensity (for Table VI 3-hour green windows)
+      window_3h_avg_g = round(
+        (forecast_co2_g + lead(forecast_co2_g, 1) + lead(forecast_co2_g, 2)) / 3,
+        2
+      ),
+      window_3h_rank  = rank(window_3h_avg_g, na.last = "keep", ties.method = "first"),
+      is_green_window = window_3h_rank <= 3 & !is.na(window_3h_rank)
     )
   
   if (save_outputs) {

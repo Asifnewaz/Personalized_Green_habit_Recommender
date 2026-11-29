@@ -1,0 +1,13 @@
+habit_id,habit_name,category,frequency,req_appliance,req_heating_control,effort_level,energy_kwh_per_action,source_ref,description
+H01,Laundry in green hours,timing,weekly,washing_machine,FALSE,2,1.20,REFIT / SMARD,"Shift weekly washing machine cycle into a predicted 3-hour low-CO2 window."
+H02,Dishwasher in green hours,timing,weekly,dishwasher,FALSE,1,1.10,REFIT / SMARD,"Run dishwasher or delay-timer during a predicted 3-hour green window."
+H03,Device charging in green hours,timing,daily,none,FALSE,1,0.15,UBA / SMARD,"Charge laptops, power banks, and e-bikes during midday renewable peak hours."
+H04,Lower thermostat by 1 C,reduction,daily,none,TRUE,2,1.80,UBA / Stromspiegel,"Reduce room thermostat setting by 1 degree C (approx. 6% heating energy saving)."
+H05,Heating setback at night or away,reduction,daily,none,TRUE,2,2.20,UBA / Stromspiegel,"Turn down thermostatic radiator valves overnight and while flatmates are at university."
+H06,Stosslueften instead of tilted window,reduction,daily,none,FALSE,2,1.50,UBA,"Shock-ventilate rooms wide open for 5-10 minutes instead of leaving windows tilted."
+H07,Shorter warm showers,reduction,daily,none,FALSE,3,1.30,Stromspiegel 2025,"Cut shower duration by 2-3 minutes to reduce domestic hot-water energy demand."
+H08,Switch off power strips at night,reduction,daily,none,FALSE,1,0.35,UBA / Stromspiegel,"Turn off standby power strips for TV, desk monitors, and router/peripherals overnight."
+H09,Install LED bulbs,one_time,once,none,FALSE,1,45.00,UBA,"Replace remaining halogen or incandescent bulbs in shared rooms with LEDs (annual kWh)."
+H10,Use timer plug or smart power strip,one_time,once,none,FALSE,2,60.00,UBA,"Add a mechanical timer plug or master-slave strip for standby-heavy appliances (annual kWh)."
+H11,Bleed radiators before heating season,one_time,once,none,TRUE,2,80.00,UBA / Stromspiegel,"Remove trapped air from WG radiators so hot water circulates efficiently (annual kWh)."
+H12,Sign WG shared energy agreement,one_time,once,none,FALSE,1,120.00,HEC WG Protocol,"Agree on shared heating, ventilation, and appliance timing rules with flatmates (annual kWh)."
