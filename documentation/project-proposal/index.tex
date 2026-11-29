@@ -1,27 +1,17 @@
-%% =====================================================================
-%%  Home Energy Coach -- Project Proposal
-%%  High Integrity Systems, Winter Semester 2026/27
-%%  Frankfurt University of Applied Sciences, Prof. Dr. Christina Andersson
-%% ---------------------------------------------------------------------
-%%  Compile with pdflatex (IEEEtran class, included in Overleaf / TeX Live).
-%%  The diagrams are PNGs in figures/; edit the matching figures/*.tex
-%%  source and run ./build-figures.sh to re-render them.
-%%  \ph{...} prints a RED placeholder for anything still to be filled in
-%%  (none at the moment). Search the file for "\ph{" to find them.
-%% =====================================================================
+% Home Energy Coach -- revised proposal (revision 3).
+% Compile with pdflatex twice from this directory.
 \documentclass[conference]{IEEEtran}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
 \usepackage{textcomp}
 \usepackage{graphicx}
 \usepackage{booktabs}
+\usepackage{placeins}
 \usepackage{array}
 \usepackage{xcolor}
 \usepackage{url}
 \usepackage[hidelinks]{hyperref}
 
-% ---------- placeholders -------------------------------------------------
-\newcommand{\ph}[1]{\textcolor{red}{\textbf{[#1]}}}
 % ---------- small helpers ------------------------------------------------
 \newcommand{\COtwo}{CO$_2$}
 \newcommand{\pkg}[1]{\texttt{#1}}
@@ -46,59 +36,41 @@ Supervisor: Prof.\ Dr.\ Christina Andersson}
 
 \maketitle
 
+
 \begin{abstract}
-This proposal describes the plan for \emph{Home Energy Coach}, the team's Personalized Green Habit Recommender for the High Integrity Systems Project at Frankfurt University of Applied Sciences (WS~2026/27). The app is aimed at students and renters in shared flats (WGs). They cannot change their building's insulation or heating system, but they can change their daily habits. Users fill in a short energy profile, get a ranked list of habits that suit their flat and schedule, commit to one small goal at a time and are reminded when it is time to act. The main feature is the \emph{Green Hours planner}. It uses live generation data for the German electricity market from the Bundesnetzagentur's SMARD platform to tell each user the lowest-\COtwo{} hours for laundry, the dishwasher and charging, limited to the hours they are actually at home. The native iOS app (SwiftUI) talks to a FastAPI back-end, which handles the application logic and passes all data analysis to an R analytics service; the \pkg{plumber} package makes its R functions callable as REST endpoints. The machine-learning core of the service is time series analysis: the hourly \COtwo{} intensity of the German grid is decomposed into its daily and weekly seasonal patterns and forecast for the next day with seasonal ARIMA models with wind and solar forecasts as external regressors, compared against exponential smoothing, Prophet and a persistence baseline, and each user's daily check-in series is analysed to detect when a habit has stabilised or is at risk. Supporting models rank habits (item-based collaborative filtering), suggest the next habit (Apriori association rules) and group users into personas ($k$-means clustering). The service also evaluates all models and tests whether the nudges lead to lasting habits. Personal data stays in a database on the phone, a small PostgreSQL instance holds only shared and pseudonymous data, and the server side runs in Docker containers. Following the course's green software requirement, the team measures the app's own energy and resource use from the first prototype onwards, reduces it in every sprint and shows the results in the app. The project runs as five Scrum sprints with rotating Scrum Master and Product Owner roles, and all progress is tracked in Jira.
+Home Energy Coach is a personalised green habit recommender for students and renters in shared flats (WGs), who cannot renovate their building but can change when and how they use energy. Users complete a short energy profile, receive up to five explainable recommendations from a catalogue of 12 household-energy habits, commit to one goal at a time, are reminded at the right moment and record their progress; flatmates can join a WG group with a shared agreement and challenge. The machine-learning core is time series analysis in R. The Green Hours planner forecasts the next-day carbon intensity of German electricity generation from SMARD data with seasonal ARIMA models and external wind and solar regressors, compares them with exponential smoothing, Prophet and naive baselines, and selects low-intensity windows that fit each user's schedule. A second time series model analyses each user's check-in series to detect when a habit has stabilised or is fading. Supporting models rank habits, suggest the next habit and group users into personas. A native SwiftUI app with eleven screens, a FastAPI back-end and PostgreSQL complete the system. The evaluation covers forecast accuracy, recommendation relevance, early adherence, usability and the application's own resource use; emission figures are estimates, and a two-week pilot cannot show lasting habit formation. The six-member team works in five Scrum sprints until 25 January 2027.
 \end{abstract}
 
-\section{Introduction}
-Private households account for a substantial share of Germany's final energy consumption. Within a household, more than two thirds of that energy goes into space heating, well ahead of hot water, cooking and electrical appliances~\cite{uba-haushalte}. Most energy advice is therefore about the building: insulate, replace the boiler, install a heat pump. Students and other renters, and residents of shared flats (Wohngemeinschaften, WGs) in particular, cannot act on any of this. They do not own the building, rarely choose the heating system or the electricity contract, and often never see their own consumption because the flat gets a single bill. What they \emph{can} change is their daily behaviour: how they heat and air their rooms, how long they shower, which devices they leave on standby and, increasingly important, \emph{when} their appliances run.
+\section{Introduction and Research Objectives}
+Private households consume energy for heating, hot water and appliances~\cite{uba-haushalte}. Renters and students in shared flats often cannot change building infrastructure, select the heating system or measure their individual consumption. They can, however, modify everyday practices. SMARD publishes German electricity generation and forecast data~\cite{smard}, making lower-carbon appliance scheduling a practical focus. Home Energy Coach combines this information with personal circumstances rather than providing generic advice.
 
-Timing matters because the \COtwo{} intensity of German electricity changes a lot within a day as the share of wind and solar power rises and falls from hour to hour. The Bundesnetzagentur publishes the actual generation per energy source, day-ahead generation forecasts and the actual consumption for Germany on its SMARD platform, free of charge and in machine-readable form~\cite{smard}. From this data the hourly \COtwo{} intensity can be calculated and forecast, and a washing-machine load, a dishwasher run or a laptop charge can be moved into the cleanest hours, as long as the user is at home then. This is what the \emph{Green Hours planner} does.
+The behaviour design follows the Fogg Behavior Model and implementation intentions~\cite{fogg2009,gollwitzer1999}: users choose a feasible action, receive an opt-in prompt and record completion. Repetition may support automaticity over time~\cite{lally2010}; the prototype measures early participation rather than claiming that a habit has formed.
 
-Information alone rarely changes behaviour, and the gap between good intentions and action is well documented. Home Energy Coach is therefore built to form habits rather than to inform. It follows the Fogg Behavior Model, in which a behaviour happens only when motivation, ability and a prompt come together at the same moment~\cite{fogg2009}, and the habit loop of cue, routine and reward. Users commit to one small, concrete goal at a time, an implementation intention of the form ``when X, I do Y''~\cite{gollwitzer1999}. The app prompts them when the green window opens and shows the saved \COtwo{} and their streak straight afterwards. Behaviour repeated in the same context for several weeks becomes automatic~\cite{lally2010}; at that point the app stops prompting and suggests the next habit.
+\subsection{Problem Statement and Research Question}
+Users need feasible household energy advice even when no individual meter data are available. Recommendations must respect appliance access, heating controls and schedules; timing recommendations must account for changing grid intensity. In addition, the service must avoid unnecessary computation and data transfer.
 
-Home Energy Coach is the team's take on the course topic \emph{Personalized Green Habit Recommender}. It consists of a native iOS app built with SwiftUI (Section~\ref{sec:frontend}), a FastAPI back-end, and an R analytics service that does all data analysis and data mining and is accessed through the \pkg{plumber} package. Development follows Scrum over five sprints, with work tracked in Jira and code shared on GitHub. Because the team itself belongs to the target group, the developers can pilot the app on themselves in the final sprint.
+\textbf{Research question:} How can time series forecasting and explainable personalised recommendations support feasible household energy practices among students and renters in shared flats, while maintaining resource-efficient software operation?
+
+The evaluation addresses three linked questions: (1) how accurately can next-day lower-intensity windows be identified compared with simple forecasts; (2) how relevant and achievable are profile-based habit recommendations, and what early adherence can be observed; and (3) how do caching, local storage and scheduled analytics affect the application's resource use under equivalent workloads?
 
 \subsection{Objectives}
 \label{sec:objectives}
-The course brief already fixes the frame of the project: a personalised green habit recommender, R for the data analysis, at least eight user interfaces, Scrum with rotating roles and a measured footprint. The team treats these as requirements, and Sections~\ref{sec:method} to~\ref{sec:ui} show how each is met. The team's own objectives state what Home Energy Coach will do for its users at the final delivery on 25~January 2027, and the target each one is measured against:
+The course brief fixes the frame of the project: a personalised green habit recommender, R for the data analysis, at least eight user interfaces beyond basic CRUD and authentication, Scrum with rotating roles and a measured software footprint. Within this frame the team sets seven objectives; Table~\ref{tab:success} gives the target and the evidence for each.
 \begin{enumerate}
-\item \textbf{Tell every user their greenest hours.} Every evening the app forecasts the \COtwo{} intensity of the German grid for the 24 hours of the next day and shows each user the cleanest three-hour window among the hours they are at home, with an alert 30 minutes before it opens. \emph{Target:} in a four-week back-test, the forecast greenest window overlaps the actual one on at least 70\,\% of days.
-\item \textbf{Recommend five habits that fit the flat.} From a short onboarding quiz (flat size, flatmates, heating, appliances, weekly schedule) the app picks the five of its 22 home-energy habits that this flat can actually carry out and that save the most. For each it shows the estimated saving in kWh, \COtwo{} and euros per month and the reason it was chosen. \emph{Target:} a higher Precision@5 than a baseline that recommends the most popular habits to everyone.
-\item \textbf{Turn one recommendation at a time into a routine.} The user commits to a single goal of the form ``when X, I do Y'', is prompted at that moment, checks in with one tap and sees the streak and the \COtwo{} saved. Once the habit holds, the prompts stop and the app proposes the next habit. A habit counts as holding when its check-in series meets the stability rule of Section~\ref{sec:ml}: at least 70\,\% adherence for three consecutive weeks with no downward change point. For timing habits, a check-in only counts if it falls inside the green window it refers to, so that one-tap self-reports stay plausible. Habits take about two months on average to become automatic~\cite{lally2010}, so a two-week pilot can show early adherence but not a fully formed habit. The objective is therefore measured on early adherence and automaticity in the pilot, and the fade rule is validated on longer simulated check-in histories. \emph{Target:} in the two-week pilot, at least two thirds of the participants keep their habit with at least 70\,\% check-in adherence, and the mean score on the Self-Report Behavioural Automaticity Index (SRBAI)~\cite{srbai} rises between the first and the last day; on simulated histories of at least eight weeks, the stability rule fades the prompts for no more than 10\,\% of habits that later decline.
-\item \textbf{Make saving a shared effort in the flat.} Flatmates join a WG group, sign a shared agreement and take part in a challenge that ranks flats by a common score and never shows who did what. \emph{Target:} at least two WG groups complete a one-week challenge in the pilot.
-\item \textbf{Show the effect in numbers.} A dashboard gives the estimated monthly kWh, \COtwo{} and euros per end use, and the saving from the user's habits week by week. \emph{Target:} a mean System Usability Scale score of at least 68 in the pilot.
-\item \textbf{Keep the app's own footprint small and visible.} Models are computed once per night instead of per request, personal data stays on the phone, and the app shows its own measured energy and resource use. \emph{Target:} median server CPU time and data transferred per user session at least 30\,\% below the Sprint~4 baseline.
+\item[O1] Forecast the next-day carbon intensity of German electricity generation with time series models and select feasible three-hour green windows for each user.
+\item[O2] Recommend up to five eligible, explainable habits from a catalogue of 12 household-energy habits and evaluate the ranking against a baseline.
+\item[O3] Support one user-selected commitment at a time with reminders, check-ins and progress feedback; analyse each check-in series as a time series to decide when prompts fade, and examine early adherence and perceived automaticity.
+\item[O4] Make saving a shared effort: WG groups, a shared agreement and a flat-level challenge that never shows individual behaviour.
+\item[O5] Present transparent estimates of energy use, emissions and cost, with their assumptions.
+\item[O6] Deliver eleven working iOS interfaces (at least eight required) and evaluate usability and reliability.
+\item[O7] Measure and reduce the resource use of the client, API and R workloads, documenting trade-offs while preserving functionality.
 \end{enumerate}
 
-\subsection{What the App Does}
-\label{sec:features}
-Table~\ref{tab:features} lists what a user can do with the finished app. Section~\ref{sec:ui} maps these functions to the eleven screens, and Table~\ref{tab:rapi} names the R model behind each of them.
-
-\begin{table}[!t]
-\caption{Home Energy Coach at a Glance}
-\label{tab:features}
-\centering
-\footnotesize
-\begin{tabular}{@{}L{2.0cm}L{6.25cm}@{}}
-\toprule
-Function & What the user can do \\
-\midrule
-Green Hours planner & See the grid \COtwo{} curve for today and tomorrow and the cleanest three-hour window while at home; get an alert 30 minutes before it opens \\
-Personal habit plan & Answer the quiz once and get five ranked habits, each with its saving in kWh, \COtwo{} and euros and a ``why this'' reason \\
-Commit and check in & Commit to one habit (``when X, I do Y''), get the prompt, check in with one tap, see the streak and the \COtwo{} saved \\
-Next habit & Get a suggestion for the habit that users with the same routine keep as well \\
-Dashboard and trends & See the estimated monthly kWh, \COtwo{} and euros per end use and the weekly saving before and after each habit \\
-Habit library and checklist & Browse all 22 habits by type and effort; tick off one-time actions and see their lifetime saving \\
-WG agreement and challenge & Create or join a flat group, agree on shared goals and compare the flat's score with other flats \\
-Privacy centre & See what is stored on the phone and on the server, export or delete it, mute notifications per habit \\
-``How green is this app?'' & See the app's own measured energy and resource use, sprint by sprint \\
-\bottomrule
-\end{tabular}
-\end{table}
+\subsection{Target Users and Example}
+The primary persona is a student in a shared flat: for example \emph{Lena}, 24, a master's student in a three-person WG in Frankfurt with gas central heating, thermostatic valves in every room, a shared washing machine and one electricity bill for all three flatmates. The secondary persona is a renter outside a shared flat, for example a young professional in a one-room flat who is interested in the Green Hours planner and the heating coaching but not in the group features. Lena enters her available appliances and home schedule, chooses a Saturday laundry goal, receives an alert before a feasible low-intensity window and records completion. The app displays an estimated emissions difference and a streak. Neither the check-in nor the estimate verifies actual electricity use.
 
 \subsection{Topic Selection}
-The course fixes the topic but leaves the application domain open. The team shortlisted six candidate domains and scored them from 1 to 5 against five criteria derived from the course brief: availability of real data (weight 30\,\%), fit with a cue, routine and reward habit loop (25\,\%), number of meaningful screens (15\,\%), feasibility within one semester (15\,\%) and whether the team can test the app on itself (15\,\%). Table~\ref{tab:selection} shows the result. Home Energy Coach scored highest, mainly because of the free, high-resolution SMARD data and the natural habit loop around appliance timing. The campus challenge idea lives on as the WG and campus challenge feature of Home Energy Coach.
+The course fixes the topic but leaves the application domain open. The team shortlisted six candidate domains and scored them from 1 to 5 against five criteria derived from the course brief: availability of real data (weight 30\,\%), fit with a cue, routine and reward habit loop (25\,\%), number of meaningful screens (15\,\%), feasibility within one semester (15\,\%) and whether the team can test the app on itself (15\,\%). Table~\ref{tab:selection} shows the result. Home Energy Coach scored highest, mainly because of the free, high-resolution SMARD data and the natural habit loop around appliance timing. The campus challenge idea lives on as the WG challenge feature.
 
 \begin{table}[!t]
 \caption{Scoring of the Shortlisted Domains (1--5 per Criterion)}
@@ -121,35 +93,20 @@ Digital Footprint Coach& 3 & 3 & 4 & 4 & 4 & 3.5 \\
 \end{tabular}
 \end{table}
 
-\subsection{Target Users}
-The primary persona is a student in a shared flat: for example \emph{Lena}, 24, a master's student in a three-person WG in Frankfurt. The flat has gas central heating with thermostatic valves in every room, a shared washing machine and one electricity bill for all three flatmates, so Lena has never seen her own kilowatt-hours. She is motivated but busy and will only follow advice that fits her timetable. The secondary persona is a renter outside a shared flat, for example a young professional in a one-room flat who pays their own bills and is interested in the Green Hours planner and the heating coaching, but not in the group features. Both personas, together with scenarios and user stories, are refined in Sprint~1.
-
-\subsection{Problem Statement}
-The project has to turn public energy data and a short user profile into habits that people actually keep. That means solving the following problems:
-\begin{itemize}
-\item Most residents of shared flats do not know their own consumption in kWh. There is one bill per flat, usually no smart meter and no submetering, so savings have to be estimated from the profile and from public statistics, with optional meter readings as a refinement.
-\item Generic advice does not fit. Lowering the thermostat is useless advice in a flat with district heating and no valves, and a laundry tip is pointless without a washing machine. Recommendations have to take the flat type, heating type, available appliances and the user's weekly schedule into account.
-\item A dashboard on its own does not change routines. The app needs prompts at the right moment, small commitments, immediate feedback and a visible reward, and it has to notice when a habit has formed so that the prompts can stop.
-\item The same kWh is not always equally green. Whether a load runs at noon or at 19:00 can change its \COtwo{} footprint considerably, so the app needs current and forecast grid data and has to match green windows to the hours the user is at home.
-\item Saving energy in a shared flat is a group effort. Heating and hot water are shared, and one flatmate alone cannot save much. The app needs group goals, a WG agreement and challenges, without becoming a way to monitor flatmates.
-\item There are no real users at the start of the project (the cold-start problem). The recommender has to be built and evaluated on synthetic users derived from public statistics, a survey and a pilot with the team.
-\item The app has a footprint of its own. An app that asks people to save energy while wasting it on its own servers would contradict its purpose, so its consumption is measured and reduced as part of the project.
-\end{itemize}
-
-\subsection{Scope}
+\section{Scope and Proposed Solution}
 \label{sec:scope}
-\textbf{In scope.} A native iOS app with the eleven screens of Section~\ref{sec:ui}; a FastAPI back-end; an on-device database for personal data and a small PostgreSQL instance for shared data; an R analytics service with the pipelines of Section~\ref{sec:ml}; the Green Hours planner for the German electricity grid, based on SMARD data; a catalogue of 22 home-energy habits covering heating, ventilation, hot water, appliances and standby; WG groups, agreements and challenges; the measurement and reduction of the app's own footprint; and a two-week pilot with the team in Sprint~5.
+The core user journey is onboarding $\rightarrow$ recommendations and Green Hours $\rightarrow$ commitment $\rightarrow$ reminder and check-in $\rightarrow$ progress and feedback. Users may change or dismiss suggestions and mute notifications.
 
-\textbf{Out of scope.} Android and web clients; automatic control of appliances, smart plugs or thermostats; automatic integration of smart meters or utility accounts (meter readings are entered manually); electricity grids outside Germany; other areas of the course topic such as transport, food and shopping habits; tariff switching and payments; and a public App Store release. Pilot users get the app through TestFlight only. These limits keep the project within the available 1\,800 team hours; an Android client and smart-plug integration are noted as future work.
+\textbf{In scope:} a native iOS app with the eleven screens of Section~\ref{sec:ui}; a FastAPI back-end; an on-device database for personal data and a small PostgreSQL instance for shared data; an R analytics service with the time series and data-mining models of Section~\ref{sec:ml}; SMARD ingestion, forecasting and scheduling; a catalogue of 12 household-energy habits (Table~\ref{tab:habits}); commitment, check-in and progress; the one-time checklist; WG groups, agreements and challenges; trends; privacy controls; green software measurement; and a two-week pilot with the team in Sprint~5.
 
-\subsection{Example Scenario}
-Lena's laundry illustrates the intended five-week path from awareness to habit. In week~0 the onboarding quiz tells her that her WG's laundry causes roughly 4\,kg \COtwo{} per month. In week~1 she commits to a single small goal: one load in green hours on Saturday. On Saturday at 11:30 the app alerts her that a green window opens from 12:00 to 15:00; she starts the machine at noon and sees $-0.4$\,kg \COtwo{}, a streak of one and her WG at rank~2 in the challenge. In weeks 2--4 the goal grows and her flatmates join. From week~5 she runs the machine in green hours without being asked; the prompts fade and the app proposes the next habit, lowering the thermostat by 1\,\textdegree C. All figures are illustrative; the real ones come from SMARD and the user's profile.
+\textbf{Out of scope:} Android/web clients, smart-device control or automatic meter integration, non-German grids, transport/food/shopping advice, tariff switching, payments, certified carbon accounting and public App Store release. TestFlight is the pilot distribution route~\cite{testflight}. Long-term behavioural change and verified avoided emissions cannot be established by the proposed pilot.
 
-\section{Methodology}
+\textbf{Prioritisation:} eight screens are required and eleven are planned; if time runs short, the three additional screens are the first candidates to be descoped, so the requirement is still met.
+
+\section{Methodology and Project Organisation}
 \label{sec:method}
-
 \subsection{Development Process}
-The project follows the Scrum framework~\cite{scrumguide} and is divided into the five sprints prescribed by the course: four two-week sprints and a final three-week sprint, starting on 26~October 2026 and ending with the final delivery on 25~January 2027 (Table~\ref{tab:sprints}). The practical classes in the first week of each sprint are used for cumulative project work; in the second week the team presents a summary of the completed work. In addition, the team meets the supervisor in the weekly online project meeting. Every sprint contains Sprint Planning, daily stand-ups, a Sprint Review and a Sprint Retrospective; evidence of all four is documented on the Jira board. The course corresponds to 10~ECTS, i.e.\ about 300 working hours per member or roughly 1\,800 team hours for the six members over the 13 project weeks, which the sprint backlogs are sized against.
+The five planned Scrum sprints run from 26 October 2026 to 25 January 2027~\cite{scrumguide}. Six members have approximately 1\,800 team hours (10 ECTS per member). Planning, daily stand-ups, review and retrospective evidence are recorded in Jira; weekly meetings with the supervisor support review. Table~\ref{tab:sprints} shows the planned milestones.
 
 \begin{table}[!t]
 \caption{Sprint Timeline}
@@ -162,9 +119,9 @@ The project follows the Scrum framework~\cite{scrumguide} and is divided into th
 \midrule
 1 & 26 Oct -- 6 Nov  & Personas, scenarios and user stories; Jira board and team contract; synthetic-data plan; first SMARD and UBA downloads \\
 2 & 9 -- 20 Nov      & Wireframes (Figma), system architecture, UML models, user survey \\
-3 & 23 Nov -- 4 Dec  & Back-end and database, R service, SMARD pipeline, first screens \\
-4 & 7 -- 18 Dec      & Recommender, Green Hours planner, mockups, green baseline measurement \\
-5 & 4 -- 25 Jan      & Pilot with the team, optimisation and re-measurement, final report and delivery \\
+3 & 23 Nov -- 4 Dec  & Back-end, R service, SMARD pipeline, first screens; initial profiling and baseline forecast \\
+4 & 7 -- 18 Dec      & Recommender, Green Hours, core workflows, first habits end-to-end; controlled resource baseline \\
+5 & 4 -- 25 Jan      & All 12 habits before the pilot; two-week pilot, held-out evaluation, optimisation and final report \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -215,7 +172,7 @@ Area & Main responsibilities & Members \\
 \midrule
 R analytics & SMARD pipeline, time series analysis and Green Hours forecast, habit-adherence trends, recommender, association rules, clustering, evaluation; \pkg{testthat} tests & Ambulkar, Tanvir \\
 Back-end and database & FastAPI services, API contract, authentication, PostgreSQL schema, check-in sync, scheduler, R bridge; \pkg{pytest} tests & Uddin, Zafar \\
-iOS app & SwiftUI screens, on-device database (SwiftData), local and push notifications, accessibility; XCTest and XCUITest & Newaz, Tanvir \\
+iOS app & SwiftUI screens, on-device database (SwiftData), local notifications, push notifications for WG events, accessibility; XCTest and XCUITest & Newaz, Tanvir \\
 UX and design & Personas, scenarios, survey, Figma wireframes and mockups, usability tests in the pilot & Newaz, Tanvir \\
 Architecture and modelling & Architecture document and its justification; use case, class, activity and sequence diagrams & Zafar, Newaz, Ambulkar \\
 Data and synthetic users & Open-data downloads (UBA, Stromspiegel, REFIT), habit catalogue figures, synthetic users, survey analysis & Ambulkar, Alam \\
@@ -226,158 +183,119 @@ Documentation & Proposal, user documentation, final report, Artifacts board in J
 \end{tabular}
 \end{table}
 
-\subsection{Data Collection and Integration}
-The application combines three kinds of data: open data about the German electricity system, statistics about typical households, and the data generated by its own users. Table~\ref{tab:data} lists the sources and their use.
 
-\begin{table}[!t]
-\caption{Data Sources}
-\label{tab:data}
-\centering
-\footnotesize
-\begin{tabular}{@{}L{1.7cm}L{3.45cm}L{2.85cm}@{}}
-\toprule
-Need & Source & Use in the app \\
-\midrule
-Grid \COtwo{} by hour & SMARD (Bundesnetzagentur): generation by source and consumption, hourly, data since 2015, free~\cite{smard} & Green Hours forecast in R \\
-kWh $\rightarrow$ \COtwo{} & UBA emission factor of the German electricity mix: 344\,g \COtwo/kWh (2025, estimate)~\cite{uba-strommix} & Default conversion for savings \\
-``Similar flats'' baseline & Stromspiegel 2025 (co2online, about 57\,000 electricity bills)~\cite{stromspiegel} & Onboarding comparison, savings estimates \\
-Split by end use & UBA household energy data (space heating $>$\,2/3)~\cite{uba-haushalte} & Which habits matter most \\
-When appliances run & REFIT: 20 UK homes, 2 years, appliance-level loads~\cite{refit} & Realistic synthetic users \\
-Habit adoption & Synthetic users, survey, Sprint~5 pilot & Training and evaluation of the recommender \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\emph{SMARD} provides the actual generation per energy source (lignite, hard coal, gas, wind, solar, hydro, biomass, \ldots), the day-ahead generation forecast and the actual consumption for the German market area in hourly and quarter-hourly resolution. The data goes back to 2015, is free of charge and is available through JSON endpoints, which can be queried from R either directly with \pkg{httr2} or through the CRAN package \pkg{bunddev}, which wraps the SMARD endpoint with caching and rate limiting~\cite{bunddev}. The hourly \COtwo{} intensity of the grid is computed from the generation mix and the per-source emission factors; the yearly average published by the Umweltbundesamt (344\,g \COtwo/kWh for 2025 as an estimate, 353\,g for 2024~\cite{uba-strommix}) serves as the default conversion wherever no hourly value is needed, e.g.\ for yearly savings. The corresponding UBA factors for natural gas and district heating are used for heating habits.
-
-\emph{Household statistics} give the app a baseline before a user has produced any data. The Stromspiegel 2025 of co2online, based on about 57\,000 electricity bills, provides typical consumption by household size and building type~\cite{stromspiegel}; it powers the ``similar flats'' comparison during onboarding and the estimate of what a habit saves. The UBA statistics on the energy consumption of private households provide the split by end use (space heating, hot water, cooking, appliances), which shows which habits matter most~\cite{uba-haushalte}. The REFIT dataset, appliance-level load measurements of 20 UK households over two years~\cite{refit}, provides realistic patterns of when washing machines, dishwashers and other appliances actually run; it is used to generate plausible synthetic users for the cold-start phase.
-
-\emph{User-generated data} consists of the onboarding quiz, commitments, check-ins, dismissed tips, optional meter readings and notification responses. A short survey among fellow students in Sprint~2 and the pilot with the team in Sprint~5 provide the first real habit-adoption data. An exploratory data analysis in R during Sprints~1 and~2 examines consumption distributions, the daily and seasonal shape of the \COtwo{} intensity curve and typical appliance run times before any modelling decision is made.
-
-\subsection{Data Preprocessing Pipeline}
-All preprocessing is implemented in R (\pkg{dplyr}, \pkg{tidyr}, \pkg{lubridate}, \pkg{httr2}, \pkg{jsonlite}) inside the analytics service, so that the same code serves the exploratory phase and the production pipeline:
-\begin{itemize}
-\item Every night a job downloads the actual generation per source for the past day and the generation forecast for the next day. It resamples quarter-hourly values to hours, aligns timestamps to Europe/Berlin (including daylight-saving changes), carries values forward over gaps of up to two hours, flags longer gaps, and computes the hourly \COtwo{} intensity as the emission-factor-weighted mean of the generation mix. The cleaned values are stored as a regular hourly \pkg{tsibble}, so that every time series model works on the same gap-checked index. The result is stored in PostgreSQL, and the last successful download is kept as a fallback snapshot.
-\item The quiz answers are normalised into a feature vector: flat size, number of flatmates, heating and hot-water type, available appliances, and a summary of the weekly home schedule (the share of daytime, evening and weekend hours spent at home). The full 24$\times$7 schedule stays on the phone. Consumption in shared flats is expressed per person so that WGs of different sizes can be compared.
-\item Each of the 22 habits in the catalogue is stored with its type (timing, reduction or one-time), the estimated saving per execution in kWh, \COtwo{} and euros, an ease score, its prerequisites (e.g.\ a washing machine, or a thermostat of one's own) and the app tool that supports it (Table~\ref{tab:habits}).
-\item For the cold start, synthetic profiles are drawn from the Stromspiegel consumption bands and household sizes, the UBA end-use split and the REFIT appliance run times. Their commitment and check-in histories are simulated over several weeks and later replaced by real check-ins from the survey and the pilot.
-\item Duplicate check-ins are removed and implausible meter readings are flagged. Only the feature vector and the check-in events leave the phone, under a pseudonymous user ID, and users can export or delete their data from the privacy screen.
-\end{itemize}
-
-\subsection{Time Series Analysis and Data Mining Models (R)}
-\label{sec:ml}
-All data analysis is written in R~\cite{rcore}. \pkg{plumber} itself is not a model. It is the R package that turns annotated R functions into REST endpoints, so that the FastAPI back-end can start an analysis and read its result as JSON over HTTP~\cite{plumber}. The machine-learning focus of the project is \emph{time series analysis}. Both central data streams of the app are time series: the hourly \COtwo{} intensity of the German grid, available from SMARD since 2015, and the daily check-in history of every user. The service therefore uses two time series models as its core: a \emph{seasonal ARIMA forecast with external regressors} of the hourly grid intensity for the Green Hours planner, benchmarked against exponential smoothing, Prophet and a persistence baseline, and a \emph{habit-adherence time series model} that tracks each user's check-in series and detects when a habit has stabilised or is fading. The time series work follows the tidy forecasting workflow of Hyndman and Athanasopoulos~\cite{fpp3} with the \pkg{tsibble}, \pkg{feasts} and \pkg{fable} packages~\cite{fable}. Three supporting data-mining models complete the service: \emph{item-based collaborative filtering} ranks the habits recommended to each user, \emph{Apriori association rules} find the habit to suggest next, and \emph{$k$-means clustering} groups users into personas that set the default nudges. Until enough check-ins exist for collaborative filtering, a rule-based utility score ranks the habits, and statistical tests evaluate the models and the nudges. Table~\ref{tab:rapi} lists the endpoints, the method behind each and what it returns. A seventh endpoint, \texttt{POST /jobs/nightly}, lets the back-end's scheduler start the batch run that retrains the models and stores their results; the six \texttt{GET} endpoints only return stored results. The seven parts of the pipeline are described below.
-
+\section{Data Strategy and Preprocessing}
+\label{sec:datamethod}
+Data are separated by purpose: measured grid and appliance data, published reference statistics, consented user examples, and synthetic test cases. Public energy statistics do not contain labels for personalised habit relevance or adoption. Table~\ref{tab:data} specifies their roles and limitations.
 \begin{table*}[!t]
-\caption{The R Analytics Service: \pkg{plumber} Endpoints, Methods and Results}
-\label{tab:rapi}
-\centering
-\footnotesize
-\begin{tabular}{@{}L{3.5cm}L{2.1cm}L{4.5cm}L{3.0cm}L{3.5cm}@{}}
+\caption{Data sources, purpose and evidence limitations}
+\label{tab:data}
+\centering\footnotesize
+\begin{tabular}{@{}L{3.1cm}L{5.8cm}L{7.1cm}@{}}
 \toprule
-Endpoint & Used for & Method (R packages) & Input & Result \\
+Source & Intended use & Limitation / validation requirement \\
 \midrule
-\texttt{GET /green-hours} & Green Hours planner & STL decomposition (\pkg{feasts}); seasonal ARIMA with Fourier terms and the forecast wind and solar share as regressors, compared with ETS, Prophet and seasonal na\"ive (\pkg{fable}, \pkg{fable.prophet}) & Hourly SMARD intensity series since 2015 (\pkg{tsibble}); day-ahead wind and solar forecast; UBA emission factors & 24 hourly values in g\,\COtwo/kWh for the next day with 80\,\% prediction intervals; all three-hour windows ranked from cleanest \\
-\texttt{GET /habit-trends} & Commit and check in; dashboard & Rolling adherence rate per user and habit, change-point detection (\pkg{changepoint}) and a short-term adherence forecast (ETS in \pkg{fable}) & Daily check-in series per user and habit & Status per habit (forming, stable, at risk), the date a habit became stable, and the signal to fade or resume prompts \\
-\texttt{GET /recommendations} & Personal habit plan & Prerequisite filter and weighted utility score (\pkg{dplyr}); item-based collaborative filtering once check-ins exist (\pkg{recommenderlab}) & Profile features; matrix of users and completed habits & Five habits per user with score, estimated saving and reason code \\
-\texttt{GET /habit-links} & Next habit & Apriori association rules (\pkg{arules}) & Check-ins grouped into transactions per user and week & Rules ``habit A $\Rightarrow$ habit B'' with support, confidence and lift above 1 \\
-\texttt{GET /personas} & Default nudges for new users & $k$-means (\pkg{stats}) and $k$-medoids (\pkg{cluster}); number of clusters by silhouette (\pkg{factoextra}) & Home-schedule summary, completion and dismissal rates per user & Cluster label per user and the cluster centres \\
-\texttt{GET /evaluation} & Quality report per sprint & 5-fold cross-validation with Precision@5 and Recall@5 (\pkg{recommenderlab}); rolling-origin forecast evaluation with MAE, RMSE and window overlap (\pkg{fable}); Diebold--Mariano test (\pkg{forecast}); paired $t$-test or Wilcoxon test (\pkg{stats}) & Synthetic, survey and pilot data & Metrics per model against its baseline \\
+SMARD~\cite{smard} & Historical generation by source, consumption and day-ahead forecast data; intensity proxy and forecasting & No personal habits or measured carbon intensity. Confirm archived forecast availability and issue times. \\
+UBA electricity and household statistics~\cite{uba-strommix,uba-haushalte} & Emission factors and end-use split; annual German mix 344 g CO$_2$/kWh (2025 estimate) & Annual mix is not an hourly or marginal factor. Verify year, units, boundary and per-source factors before use. \\
+Stromspiegel 2025~\cite{stromspiegel} & Household electricity comparison and synthetic profile ranges & Aggregated benchmarks, not individual habit preferences or training labels. \\
+REFIT~\cite{refit} & Appliance timing and plausible usage patterns (20 UK households) & Transferability to German student WGs is limited; not habit-adoption labels. \\
+Student survey (planned in Sprint 2) & Profile attributes, independently rated habit relevance, preferences & Convenience sample, self-report; record actual size, missingness and recruitment. \\
+Team pilot (Sprint 5) & Check-ins, perceived relevance, usability and early adherence & Six participants; no independent verification or population inference. \\
+Synthetic profiles and histories & Cold-start fixtures, algorithm and reminder-policy feasibility tests & Explicitly labelled; not evidence of predictive performance for real users. \\
 \bottomrule
 \end{tabular}
 \end{table*}
 
-\begin{enumerate}
-\item \textbf{Green Hours forecast.} For every past hour, the carbon intensity in g\,\COtwo/kWh is the actual SMARD generation mix weighted with the UBA emission factor of each source. For the next day, SMARD publishes forecasts only for wind, solar, other and total generation, by 18:00 on the day before, and not for each conventional source~\cite{smard}. The service therefore treats the intensity as an hourly time series and models it in four steps. (a) \emph{Exploration:} an STL decomposition separates the trend, the daily (24\,h) and weekly (168\,h) seasonality and the remainder, and ACF/PACF plots and unit-root tests (KPSS) guide differencing and model orders. (b) \emph{Models:} the main model is a regression with seasonal ARIMA errors (ARIMAX), in which Fourier terms capture the daily and weekly seasonality and the day-ahead forecast share of wind and solar in total generation and the day type (working day, weekend or holiday) are external regressors. It is compared with exponential smoothing (ETS), Prophet with the same regressors, and two baselines: persistence (tomorrow's hour equals today's) and the seasonal na\"ive forecast (same hour last week). (c) \emph{Training:} models are refitted every night on a sliding window of recent months, so that seasonal changes in the generation mix are followed without fitting the full history each time. (d) \emph{Forecast:} each evening, after SMARD has published the day-ahead forecasts, the selected model predicts the 24 hourly values of the next day with prediction intervals, and all three-hour windows are ranked by their predicted mean intensity. The forecast is the same for all users, so it is computed once and cached, and the app picks the best-ranked window inside the at-home hours stored on the phone.
-\item \textbf{Habit-adherence time series.} Each user's check-ins form a daily binary series per committed habit. A rolling 7-day adherence rate smooths the series, and change-point detection (PELT in \pkg{changepoint}) finds the point at which adherence becomes stable or starts to drop. A habit counts as \emph{stable} once its adherence stays at or above 70\,\% for three consecutive weeks without a downward change point; the app then fades the prompts. If a later change point shows a decline, or a short-term ETS forecast of the adherence rate falls below the threshold, the habit is flagged \emph{at risk} and the prompts resume. The same series feed the before-and-after comparison of nudge fading in the evaluation and the weekly trend charts of the dashboard.
-\item \textbf{Recommendation ranking.} At onboarding, candidate habits are filtered by the user's prerequisites, such as heating type and available appliances, and scored with a multi-attribute utility heuristic based on estimated \COtwo{} savings, ease and fit with the schedule (\pkg{dplyr}). Once check-ins and survey records accumulate, an item-based collaborative filtering (IBCF) model in \pkg{recommenderlab} computes habit similarities from the matrix of which users completed which habits, and recommends habits that worked for similar profiles. Each of the five returned habits carries a reason code, which the app shows as the ``why this'' explanation.
-\item \textbf{Habit stacking.} Check-in logs are grouped into routine-based transactions, and the Apriori algorithm in \pkg{arules} finds habits that recur together, using thresholds for support, confidence and lift. When a user keeps up one habit (e.g.\ \emph{Sto\ss l\"uften}), rules with a lift above 1 trigger a nudge for a linked habit (e.g.\ lowering the thermostat).
-\item \textbf{Persona clustering.} Each user is described by a normalised vector of daytime home availability, completion rates per habit type and notification dismissal rates. Users are grouped with $k$-means (base \texttt{kmeans} in \pkg{stats}), with $k$-medoids (\pkg{pam} from \pkg{cluster}) as a variant that copes better with outliers. Silhouette analysis with \pkg{factoextra} sets the number of clusters, which might separate daytime from weekend savers, for example. The cluster centres are used to tailor the default nudges for new users.
-\item \textbf{Evaluation and nudge testing.} Recommender accuracy is measured with 5-fold cross-validation on synthetic and survey data, using Precision@$k$, Recall@$k$ and MAE from \pkg{recommenderlab}. The Green Hours forecast is evaluated with rolling-origin (time series) cross-validation over at least four weeks of held-out SMARD data: every day the models are refitted on the data up to that evening and forecast the next 24 hours. Accuracy is reported as MAE and RMSE in g\,\COtwo/kWh and as the share of days on which the forecast greenest window overlaps the actual one; a Diebold--Mariano test checks whether the selected model is significantly better than the baselines. Random $k$-fold splits are not used for the forecast, because they would leak future values into training. To see whether nudges produce lasting habits, reminders are faded after an initial period of consistent check-ins, and a paired $t$-test or Wilcoxon signed-rank test (\pkg{stats}) compares check-in adherence before and after the fade. Because the two-week pilot is shorter than the three-week stability period, this test runs on simulated check-in histories of at least eight weeks, whose parameters are calibrated with the survey and pilot data.
-\item \textbf{Serving and efficiency.} The \pkg{plumber} endpoints return stored results only and reach the database through \pkg{DBI} and \pkg{RPostgres}. Data-heavy jobs such as SMARD downloads, model refits, clustering and matrix recomputation run as scheduled nightly batches to keep server CPU use low. Every R function is profiled in each sprint with \pkg{bench} and \pkg{profvis} to bring runtime and memory use down.
-\end{enumerate}
+\subsection{Provenance and quality controls}
+The R pipeline (\pkg{dplyr}, \pkg{tidyr}, \pkg{lubridate}, \pkg{httr2}, \pkg{jsonlite}) records source URL, retrieval date, release/version, coverage, units, licence/access conditions, field definitions and transformation steps. Raw extracts or retrieval scripts and processed snapshots are versioned where permitted. Exploratory analysis documents distributions, seasonality, missingness and anomalies before fitting models. Dataset availability and factor provenance are checked before accepting numerical claims.
 
-\subsection{Behaviour Change and Personalisation Design}
-Personalisation happens at three levels. On day one, the \emph{profile} from the onboarding quiz filters the habit catalogue: only habits whose prerequisites the flat fulfils are shown. After one to two weeks, the user's \emph{behaviour} (check-ins, dismissals, response times to prompts) assigns them to a persona cluster, and tips that worked for similar users are preferred (Section~\ref{sec:ml}). On an ongoing basis, \emph{feedback} adjusts the feed: dismissed tips fade out and mastered habits unlock the next step. Personalisation also applies to time: a user who is at home from 18:00 to 22:00 is told that 19:00 is their greenest slot, not that noon would have been better.
+SMARD quarter-hourly power observations are aggregated to hourly energy using interval duration; hourly energy values are summed where appropriate. Timestamps use a regular UTC index with Europe/Berlin display, accounting for 23- and 25-hour local days. Duplicate intervals and invalid values are flagged. Short gaps (up to two hours) may be filled causally for model inputs, with an imputation flag; longer gaps and missing evaluation targets are excluded or handled with a documented fallback. Forecast inputs must have been available at the historical prediction origin. If archived day-ahead regressors cannot be recovered for the back-test, a univariate model is evaluated instead; realised generation is never used as a substitute for a forecast.
 
+Profile fields include household size, heating type, appliances and schedule availability. Check-in records contain an opportunity ID, habit, completion status and time; duplicate events are removed and meter values checked. The detailed schedule and meter readings remain local. The server receives only required account information, pseudonymous features and consented events for its defined functions. Pseudonymous data are not anonymous. Survey/pilot research records are separately documented, collected voluntarily with consent and access controls, and excluded from unrelated training uses. The team records retention and deletion procedures before collection.
+
+Synthetic profiles use published consumption bands, end-use statistics and REFIT timing patterns. Their simulated labels and histories remain separate from real-user records. They may exercise cold-start, sparse-data and reminder edge cases but cannot substitute for independently rated relevance. The final report records actual dataset sizes and any unavailable sources; missing real data trigger the fallback plan in Section~\ref{sec:ml}.
+
+\subsection{Energy and carbon estimation}
+For hour $t$, the domestic generation-based intensity proxy is
+\begin{equation}
+I_t=\frac{\sum_s G_{s,t} f_s}{\sum_s G_{s,t}},
+\end{equation}
+where $G_{s,t}$ is domestic generation energy in kWh from source $s$ and $f_s$ is a compatible emission factor in g CO$_2$/kWh. Factor system boundaries, treatment of biomass, storage and missing sources must be documented. Imports and exports are not included in this domestic-generation proxy; it is not consumption-based or marginal grid intensity. CO$_2$ and CO$_2$e are not combined without compatible definitions. If compatible source factors cannot be established, the intensity estimate is withheld or clearly qualified.
+
+For a shifted appliance load of $E$ kWh, the estimated difference is $E(I_{\mathrm{usual}}-I_{\mathrm{green}})$ for the assumed original and alternative periods (or an energy-weighted sum over the actual operating profile). For illustration, a 1.2 kWh cycle moved from 500 to 200 g CO$_2$/kWh has an estimated difference of 360 g CO$_2$, but saves no electricity. These values are illustrative, not SMARD observations. For reduction habits, estimated avoided energy is the reference consumption minus estimated consumption after the action, multiplied by an appropriate factor to estimate emissions. Cost differences require a documented tariff; no financial saving is assumed from load shifting on a flat-rate tariff. Household-level estimates are not presented as measured individual consumption. All results display units, factor assumptions and uncertainty/limitations.
+
+\section{R Analytics and Personalisation}
+\label{sec:ml}
+All analytical methods and preprocessing run in R~\cite{rcore}; \pkg{plumber} turns annotated R functions into REST endpoints that the FastAPI back-end calls~\cite{plumber}. The machine-learning focus is \emph{time series analysis}, because both central data streams of the app are time series: the hourly carbon intensity of German generation and the daily check-in history of every user. Two time series models form the core: an ARIMAX forecast of the grid intensity for the Green Hours planner and a habit-adherence model of each user's check-in series. Three supporting data-mining models rank habits, suggest the next habit and group users into personas. Table~\ref{tab:rapi} lists each endpoint with its method, input, output and fallback. A seventh endpoint, \texttt{POST /jobs/nightly}, lets the scheduler start the batch run that fetches data, refits models and stores results; the six \texttt{GET} endpoints return stored results, except for the initial ranking at onboarding, which is computed on demand.
+\begin{table*}[!t]
+\caption{The R Analytics Service: Endpoints, Methods, Inputs, Outputs and Fallbacks}
+\label{tab:rapi}
+\centering\footnotesize
+\begin{tabular}{@{}L{2.6cm}L{4.1cm}L{3.0cm}L{3.3cm}L{3.0cm}@{}}
+\toprule
+Endpoint (used for) & Method (R packages) & Input & Output & Activation / fallback \\
+\midrule
+\texttt{GET /green-hours} (Green Hours planner) & STL decomposition (\pkg{feasts}); regression with seasonal ARIMA errors, Fourier terms, day type and forecast wind/solar share (ARIMAX); compared with ETS, Prophet (\pkg{fable}, \pkg{fable.prophet}), daily persistence and weekly seasonal na\"ive & Hourly intensity proxy (\pkg{tsibble}); SMARD day-ahead wind/solar forecast; source emission factors & One value per hour of the next local day (23, 24 or 25 values) with 80\,\% prediction intervals; ranked three-hour windows; issue time and expiry & Univariate model if regressors are missing; last successful snapshot with freshness flag if a fit fails \\
+\texttt{GET /habit-trends} (check-in, trends) & Rolling opportunity-based adherence; PELT change points (\pkg{changepoint}); ETS adherence forecast (\pkg{fable}) & Due and completed opportunities per user and habit & Status per habit (forming, stable, at risk), date it became stable, fade or resume signal & Fading only after three weeks of recorded opportunities; user can override \\
+\texttt{GET /recommendations} (personal habit plan) & Prerequisite filter and weighted utility score (\pkg{dplyr}); item-based collaborative filtering (\pkg{recommenderlab}) & Profile features; matrix of users and completed or dismissed habits & Up to five eligible habits with score, estimated saving and reason code & Collaborative filtering replaces the utility score only if it beats it on the same held-out users \\
+\texttt{GET /habit-links} (next habit) & Apriori association rules (\pkg{arules}) & Check-ins grouped into transactions per user and week & Rules ``habit A $\Rightarrow$ habit B'' with support, confidence and lift above 1 & Curated catalogue links until rules reach the minimum support \\
+\texttt{GET /personas} (default nudges) & $k$-means (\pkg{stats}) and $k$-medoids (\pkg{cluster}); number of clusters by silhouette (\pkg{factoextra}) & Home-schedule summary, completion and dismissal rates per user & Cluster label per user and cluster centres & Default nudge settings until enough users exist \\
+\texttt{GET /evaluation} (quality report per sprint) & Rolling-origin evaluation, Diebold--Mariano test (\pkg{fable}, \pkg{forecast}); Precision@5 and Recall@5 (\pkg{recommenderlab}); paired tests (\pkg{stats}) & Held-out SMARD days; survey, pilot and synthetic data, labelled separately & Metrics per model against its baseline & Real and synthetic results reported separately \\
+\bottomrule
+\end{tabular}
+\end{table*}
+\subsection{Forecasting methodology}
+The hourly intensity proxy is analysed using the tidy forecasting workflow~\cite{fpp3,fable}. STL decomposition, ACF/PACF and seasonal inspection guide model choice. The primary ARIMAX candidate models daily and weekly patterns using Fourier terms, with day type and available day-ahead wind/solar shares as regressors. Training window and model parameters are chosen on chronological validation data. ETS, Prophet with the same regressors, daily persistence and weekly seasonal na\"ive provide the comparisons. Nightly forecasts are shared across users; refitting cadence is chosen using accuracy, runtime and memory measurements rather than assuming nightly retraining is optimal.
+
+The service ranks contiguous three-hour windows by predicted average intensity. The iOS client selects a feasible window from the local schedule and schedules an opt-in alert 30 minutes beforehand. If no eligible window or valid next-day forecast exists, the app explains that no current recommendation is available; it does not label stale data as live. The forecast covers all hours of the next local day, including daylight-saving transitions.
+
+\subsection{Recommendation and adherence methodology}
+The initial recommender filters by appliance access, heating controls and other prerequisites, then ranks eligible habits using documented weights for estimated emissions difference, effort and schedule fit. It returns fewer than five suggestions if fewer are eligible. Dismissals and completed actions can refine later rankings; no collaborative data are required for onboarding. A popularity baseline uses training-only preferences and the same prerequisite filter; where popularity observations are unavailable, a fixed eligible catalogue order is a transparent comparison.
+
+Once check-ins and survey ratings accumulate, item-based collaborative filtering is evaluated against both the baseline and the utility ranking on the same held-out users, and replaces the utility score only if it performs better. Before training, document user count, item coverage, positive/negative or unknown responses, interaction sparsity and the feasibility of an independent test. Missing check-ins are not automatically negative preference labels. Otherwise the explainable score stays in production and synthetic experiments are reported separately. For habit stacking, check-ins are grouped into weekly transactions per user and the Apriori algorithm finds habits that recur together; when a user keeps up one habit (e.g.\ \emph{Sto\ss l\"uften}), a rule with lift above 1 triggers a suggestion for the linked habit (e.g.\ lowering the thermostat). For personas, users are described by daytime home availability, completion rates per habit type and dismissal rates, and grouped with $k$-means, with $k$-medoids as a variant that copes better with outliers; the cluster centres set the default nudges for new users.
+
+A habit has a defined schedule of expected opportunities. Adherence is the number of completed opportunities divided by the number due, excluding cancelled opportunities under documented rules; duplicate check-ins cannot increase the numerator. For timing habits, completion is self-reported against the relevant window, not a sensor measurement. Weekly and daily habits therefore have different denominators. Each habit's adherence forms a time series. A rolling adherence rate smooths it, and PELT change-point detection finds where adherence becomes stable or starts to drop. A habit counts as \emph{stable} once adherence stays at or above 70\,\% for three consecutive weeks of recorded opportunities without a downward change point; the prompts then fade. If a later change point shows a decline, or the short-term ETS forecast of the adherence rate falls below the threshold, the habit is flagged \emph{at risk} and the prompts resume. Users can keep or stop prompts at any time. Because the pilot is shorter than the stability period, the fade rule is validated on simulated histories of at least eight weeks. This operational threshold is not a measure of established automaticity.
+
+\subsection{Behaviour design}
 \begin{table}[!t]
-\caption{Habit Catalogue by Type}
+\caption{Habit Catalogue (12 Habits)}
 \label{tab:habits}
 \centering
 \footnotesize
-\begin{tabular}{@{}L{1.55cm}cL{2.95cm}L{2.4cm}@{}}
+\begin{tabular}{@{}L{1.45cm}L{4.35cm}L{2.2cm}@{}}
 \toprule
-Type & \# & Examples & App tool \\
+Type & Habits & App tool \\
 \midrule
-Timing habits & 4 & Laundry, dishwasher, charging and batch cooking in green hours & Real-time Green Hours prompt \\
-Reduction habits & 12 & Heating $-1$\,\textdegree C, Sto\ss l\"uften, shorter showers, 30\,\textdegree C wash, standby off & Habit loop: commit, check in, streak \\
-One-time actions & 6 & LEDs, smart plug, bleeding radiators, green electricity tariff, WG agreement & Checklist with lifetime saving \\
+Timing (3) & Laundry, dishwasher (or delay timer) and charging in green hours & Green Hours prompt \\
+Reduction (5) & Thermostat $-1$\,\textdegree C; heating down when away or at night; \emph{Sto\ss l\"uften} instead of a tilted window; shorter showers; power strips off at night & Habit loop: commit, check in, streak \\
+One-time (4) & LED bulbs; timer plug or smart power strip; bleed the radiators; WG energy agreement & Checklist; WG agreement screen \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-The 22 habits fall into three types that need three different tools (Table~\ref{tab:habits}). Timing habits are driven by the real-time Green Hours prompt; reduction habits run through the habit loop of commitment, check-in and streak; one-time actions are a checklist whose lifetime saving is credited once. Every screen maps to one mechanism of the habit loop shown in Fig.~\ref{fig:loop}: the dashboard is feedback, the commitment is an implementation intention, the notification is the prompt, and the streak and the WG ranking are the reward.
 
+The catalogue distinguishes timing, reduction and one-time actions. It is limited to 12 habits that apply to most WGs without special appliances, have a clear completion condition and can be estimated from documented UBA, Stromspiegel, REFIT or SMARD data; habits that are rare, small or hard to verify were left out. Each entry documents prerequisites, frequency, completion condition, difficulty, source and estimate assumptions. Timing habits shift load; reduction habits target consumption; one-time actions receive separate feedback to avoid double counting. The habit loop in Fig.~\ref{fig:loop} combines a cue, chosen action and feedback. Nudging raises ethical questions, and the course brief explicitly asks for ethical AI and transparency. Home Energy Coach therefore uses only opt-in nudges: users choose their own commitments, every recommendation comes with a ``why this'' explanation, notifications can be muted per habit, and prompts stop once a habit is stable. The WG challenge shows the flat's shared score rather than who did what, so that flatmates do not put pressure on each other. The app uses no dark patterns such as artificial scarcity, guilt messages or hidden opt-outs.
 \begin{figure}[!t]
 \centering
 \includegraphics[width=\columnwidth]{figures/habit-loop.png}
-\caption{The habit loop on which every screen of the app is based.}
+\caption{Illustrative habit loop; feedback represents estimated impact and self-reported participation.}
 \label{fig:loop}
 \end{figure}
 
-Nudging raises ethical questions, and the course brief explicitly asks for ethical AI and transparency. Home Energy Coach therefore uses only opt-in nudges: users choose their own commitments, every recommendation comes with a ``why this'' explanation, notifications can be muted per habit, and prompts stop automatically once a habit is established. The WG challenge shows the flat's shared score rather than who did what, so that flatmates do not put pressure on each other. The app uses no dark patterns such as artificial scarcity, guilt messages or hidden opt-outs.
-
-\subsection{Testing and Quality Assurance}
-Testing starts in Sprint~3, as soon as the first components exist, and works at three levels. Unit tests cover the R functions (\pkg{testthat}), the back-end services (\pkg{pytest}) and the iOS view models (XCTest). Integration tests cover the bridge between FastAPI and \pkg{plumber} and the SMARD ingestion; they use recorded API responses as fixtures so that they do not depend on the live service. End-to-end tests run the main user flows, from onboarding through recommendation and commitment to check-in, with XCUITest on the iOS app. GitHub Actions runs the test suites on every pull request, and Docker gives every member the same test environment. In Sprint~5 the team members use the app for two weeks as a pilot. This gives the first real check-in data, usability feedback and the before-and-after measurements for the evaluation in Section~\ref{sec:ml}.
-
-\subsection{Green Software Engineering: the App's Own Footprint}
-The course treats the app's own greenness as a central part of the assessment. The team works in three steps that cover the points named in the course brief (internal baselines, comparison with common practice, algorithmic efficiency and documented design choices) and uses the Software Carbon Intensity specification of the Green Software Foundation to choose its metrics~\cite{gsf-sci}.
-\begin{enumerate}
-\item \textbf{Baseline (Sprint~4).} The first prototype is measured on the phone with the Xcode Energy Gauge and Instruments, on the server (CPU time, memory and network bytes per request, taken from Docker statistics and API metrics) and in R (runtime and memory of each analytics job, measured with \pkg{bench} and \pkg{profvis}). The baseline is documented and sets the targets for the following sprints.
-\item \textbf{Optimisation.} Analytics run as nightly batch jobs instead of per request. SMARD data, the daily green-window forecast and the recommendations are computed once and cached, and payloads are kept small and paginated. Personal data is read and written on the phone, and new check-ins are uploaded in one batch per day, so most interactions cause no network traffic. Green-window alerts are scheduled locally on the phone, and only for windows that match the user's schedule. Alternative algorithms for the models in Section~\ref{sec:ml} are compared on runtime and memory as well as on accuracy.
-\item \textbf{Re-measurement.} The measurements are repeated in every sprint, and the trend is recorded and shown on the in-app screen ``How green is this app?''. The final report documents each design decision together with its measured effect.
-\end{enumerate}
-
+\section{System Architecture and Technology}
 \begin{figure*}[!t]
 \centering
-\includegraphics[width=0.92\textwidth]{figures/architecture.png}
-\caption{High-level system architecture: a layered client-server system in which R runs in its own analytics service. Personal data stays in the on-device database; PostgreSQL holds only shared and pseudonymous data. All server-side components run as Docker containers.}
+\includegraphics[width=0.94\textwidth]{figures/architecture.png}
+\caption{Layered client-server architecture with a separate R analytics service. The API manages database writes; R reads permitted inputs and returns results through HTTP.}
 \label{fig:arch}
 \end{figure*}
+The layered architecture (Fig.~\ref{fig:arch}) retains the native SwiftUI client, FastAPI, R/\pkg{plumber} and PostgreSQL. iOS is chosen for the team's existing skills, local notifications and resource measurement tools; Android users are excluded from the initial prototype. A REST contract allows future clients. The server stack runs with Docker Compose; GitHub Actions executes tests and builds images~\cite{swiftui,fastapi,docker}.
 
-\section{System Architecture}
-The platform uses a \textbf{layered client-server architecture with a separate analytics service} (Fig.~\ref{fig:arch}). It has four layers: the native iOS app, a back-end built with FastAPI, an analytics layer in R and a data layer. Components communicate over REST endpoints with JSON payloads, and the app never talks to R directly. The course requires R for all analysis tasks, and putting R in its own service keeps the general-purpose back-end simple. It also lets the analytics run as scheduled batch jobs, which is the most energy-efficient option, and allows different team members to develop and test the back-end and the analytics independently. The architecture document in Sprint~2 records and justifies this choice.
+\textbf{Client:} SwiftData stores the detailed profile, availability, commitments, meter readings, history and cached results. The dashboard, library and check-in remain available offline; a previously downloaded forecast is marked with its issue time and expiry. Fetching on app launch/foreground and opportunistic background refresh updates the cache; iOS background execution is not assumed to be guaranteed. Initial personalised ranking requires a connection to R via the API; offline onboarding can save inputs and show eligible catalogue entries until the ranking is available.
 
-\subsection{Frontend Layer}
-\label{sec:frontend}
-The front-end is a native iOS app written in Swift with SwiftUI~\cite{swiftui}. The team compared it with a web application (React, installable as a progressive web app) on four criteria: existing skills, notifications, energy measurement tooling and device reach. iOS came out ahead on the first three. The Green Hours planner only works if the alert arrives at the right moment, and iOS supports scheduled local notifications natively. Once the daily forecast has been fetched, the app schedules the user's green-window alerts on the phone, so the server does not have to send a push message for every window. For measurement, the Xcode Energy Gauge and Instruments break the app's energy impact down into CPU, network, GPU and other overhead, which feeds directly into the green software evaluation. And part of the team develops iOS apps professionally, which lowers the risk of the largest user-interface workload in the project.
+\textbf{API and analytics:} FastAPI validates inputs, authenticates users, handles sync and triggers scheduled R jobs. R reads authorised database inputs using a read-only role and returns computed outputs over HTTP; FastAPI persists these in dedicated tables. The API exposes cached forecasts and recommendations, with an on-demand R call for initial ranking or profile changes. Daily shared forecast calculation is separated from model refitting. Failed jobs retain the last successful snapshot with freshness metadata and explicit failure states.
 
-The drawback is reach: flatmates with Android phones cannot use the app in this project. Because the app talks only to the back-end's REST API, whose contract is defined first, a web or Android client can be added later without changes on the server. The app contains the eleven screens of Section~\ref{sec:ui}, keeps the user's personal data in an on-device database (Section~\ref{sec:data}) so that it also works offline, and reaches the pilot users through TestFlight~\cite{testflight}.
-
-\subsection{Backend Layer}
-The back-end is written in Python with FastAPI~\cite{fastapi}. An API gateway handles routing, JWT authentication and request validation. Domain services manage accounts and flats, the habit catalogue, the daily upload of pseudonymous check-ins, WG groups with their agreements and challenges, and notifications. A scheduler triggers the nightly SMARD fetch, forecast and recommendation refresh in the R service. Since green-window alerts are scheduled on the phone, the server sends push notifications only for events such as WG challenge updates. An R bridge calls the \pkg{plumber} endpoints over HTTP and stores the results in PostgreSQL, so that the API serves cached results instead of recomputing them for every request.
-
-\subsection{Analytics Layer}
-The R analytics service exposes its functions through \pkg{plumber}~\cite{plumber}: the endpoints for the green-hours forecast, recommendations, association rules, personas and evaluation reports listed in Table~\ref{tab:rapi}. The models run in batch mode once per night, started through \texttt{POST /jobs/nightly}; during the day the endpoints only return the stored results. The service is stateless, reads from PostgreSQL through a read-only database role (\pkg{DBI}/\pkg{RPostgres}) and writes its results to dedicated tables. The packages used for the models are chosen and justified in Section~\ref{sec:ml}.
-
-\subsection{Data Layer}
-\label{sec:data}
-Data is split by who needs it. \emph{On the phone}, a SwiftData database (SQLite) holds everything personal: the quiz answers, the weekly schedule, commitments, the check-in history, meter readings, notification settings and the latest forecast and recommendations. The dashboard, the planner and the check-in read and write locally, so they work offline and cause no network traffic. \emph{On the server}, one small PostgreSQL instance holds only what has to be shared or analysed across users: accounts (e-mail address and display name), flats, memberships and challenge scores, the habit catalogue, the pseudonymous profile features and check-in events for the R models, the hourly grid-intensity cache, the model results and the green measurements of the app itself. Once a day the app uploads its new check-in events in one batch and downloads the forecast and its recommendations over the same connection.
-
-The supervisor confirmed that an on-device database is acceptable. The team chose this split because it reduces server storage and network traffic, both of which are measured in the green evaluation, and still supports the WG challenge and the models that learn from several users. The UBA, Stromspiegel and REFIT extracts are versioned in the repository as CSV files and loaded by the R service. Users can export or delete all of their data in the app, and deleting an account also removes its pseudonymous records on the server.
-
-\subsection{Containerisation and Deployment}
-The server side is containerised with Docker~\cite{docker} and orchestrated with Docker Compose. Each major component runs as an isolated service:
-\begin{itemize}
-\item \texttt{backend}: Python container running FastAPI with Uvicorn.
-\item \texttt{r\_service}: R container exposing the \pkg{plumber} endpoints.
-\item \texttt{scheduler}: triggers the nightly jobs and the notification run.
-\item \texttt{postgres}: small relational store for shared and pseudonymous data.
-\end{itemize}
-A single \texttt{docker-compose.yml} at the repository root defines all services, networks and volumes, so that every member and the instructor can start the full stack with one command. GitHub Actions builds the images and runs the tests on every pull request. The iOS app is not containerised: it is built and tested with Xcode on a macOS runner and distributed through TestFlight.
-
-\section{Technology Stack}
-Table~\ref{tab:stack} summarises the technologies per layer. The stack follows the architecture: one general-purpose language for the API, R for everything analytical, an on-device database for personal data and a small relational database for shared data. All server-side tools are free, run on macOS, Windows and Linux and are available as Docker images, so that back-end and R work does not depend on a particular machine. iOS development requires a Mac with Xcode, so the iOS area is assigned to members who have one.
+\textbf{Data:} PostgreSQL stores the catalogue, grid cache, results, account records and minimum pseudonymous analytics inputs, and WG groups, agreements and challenge scores. The phone retains detailed schedules and meter readings. Batch sync uses unique event IDs, authenticated transport, access controls and retry handling. The privacy centre explains storage locations, consent, export and deletion, including associated server records.
 
 \begin{table}[!t]
 \caption{Technology Stack}
@@ -390,7 +308,7 @@ Layer & Technology & Purpose \\
 \midrule
 Front-end & Swift, SwiftUI (native iOS) & User interface, local notifications \\
 Back-end & Python (FastAPI) & REST API, scheduling, R bridge \\
-Analysis & R (\pkg{tsibble}, \pkg{feasts}, \pkg{fable}), served through \pkg{plumber} & Time series forecast and adherence trends, recommender, rules, clustering, evaluation \\
+Analysis & R (\pkg{tsibble}, \pkg{feasts}, \pkg{fable}), served through \pkg{plumber} & Forecast, adherence trends, recommender, rules, clustering, evaluation \\
 Database & SwiftData (phone), PostgreSQL (server) & Personal data; shared data and caches \\
 Deployment & Docker Compose, GitHub Actions & Containers, CI \\
 Design & Figma & Wireframes and mockups \\
@@ -400,89 +318,105 @@ Management & Jira, GitHub & Backlog, Scrum evidence, code \\
 \end{tabular}
 \end{table}
 
-\section{User Interfaces}
+
+\section{User Interfaces and Acceptance}
 \label{sec:ui}
 Eleven interfaces beyond basic CRUD and authentication are planned. That is three more than the eight required, so the scope can shrink without falling below the requirement:
 \begin{enumerate}
 \item \textbf{Onboarding energy quiz}: flat size, flatmates, heating type, appliances and weekly schedule, with an immediate ``similar flats'' comparison.
-\item \textbf{Energy dashboard}: estimated monthly kWh, \COtwo{} and euro per end use, and the progress of the current habits.
+\item \textbf{Energy dashboard}: estimated monthly energy, \COtwo{} and cost per end use, and the progress of the current habits.
 \item \textbf{Recommendation feed with ``why this''}: ranked habits, each with the reason it was chosen for this user.
-\item \textbf{Habit commitment and check-in}: choose a goal, define when and where it happens, log completions, see the streak.
-\item \textbf{Green Hours planner}: today's and tomorrow's grid \COtwo{} curve with the user's personal green windows and reminders.
-\item \textbf{Habit library}: all 22 habits with saving estimates, filterable by type and effort.
-\item \textbf{One-time checklist}: one-off actions with their lifetime saving.
+\item \textbf{Habit commitment and check-in}: choose a goal, define when and where it happens, log completions, see the streak and the habit's status.
+\item \textbf{Green Hours planner}: today's and tomorrow's intensity curve with the user's personal green windows and reminders.
+\item \textbf{Habit library}: all released habits with estimated impact, filterable by type and effort.
+\item \textbf{One-time checklist}: one-off actions with their estimated lifetime impact.
 \item \textbf{WG agreement and challenge}: shared goals and house rules of the flat and the ranking between flats.
 \item \textbf{Trends and analytics}: weekly and monthly development, before/after comparison of adopted habits.
-\item \textbf{Privacy and data centre}: what is stored on the phone and on the server, export and deletion, notification settings.
-\item \textbf{``How green is this app?''}: the measured footprint of the application itself, sprint by sprint.
+\item \textbf{Privacy and data centre}: what is stored on the phone and on the server, consent, export and deletion, notification settings.
+\item \textbf{``How green is this app?''}: the measured resource use of the application itself, sprint by sprint.
 \end{enumerate}
-Wireframes are developed in Figma in Sprint~2 and refined into mockups in Sprint~4.
+Wireframes are developed in Figma in Sprint~2 and refined into mockups in Sprint~4; UML use case, class, activity and sequence diagrams are project deliverables.
 
-\section{Success Criteria}
+Acceptance tests cover valid, invalid and missing inputs, eligible recommendations, no feasible forecast window, expired forecasts, duplicate check-ins, offline persistence, data export/deletion and accessibility labels. Each core workflow is mapped to a Jira story and test. Unit tests use \pkg{testthat}, \pkg{pytest} and XCTest; integration tests use recorded SMARD fixtures and the API/R bridge; XCUITest exercises onboarding through check-in. CI and Docker preserve reproducibility.
+
+\section{Evaluation and Success Criteria}
 \label{sec:success}
-The project is successful if the criteria in Table~\ref{tab:success} are met at the final delivery. The rows Green Hours, Recommender, Habit formation, Shared flats, Usability and Green software carry the targets of the six objectives in Section~\ref{sec:objectives}. The quantitative targets are initial values: they are reviewed once the first data and the green baseline are available in Sprint~4, and any change is documented in Jira. Because the pilot involves only the six team members, its results are indicative rather than statistically conclusive.
+Evaluation separates predictive accuracy, ranking relevance, observed participation, usability and software efficiency. Misses and unavailable evaluations are reported, and simulated results are never presented as real observations.
 
-\begin{table}[!t]
-\caption{Success Criteria}
+\begin{table*}[!t]
+\caption{Success Criteria: Targets and Evidence}
 \label{tab:success}
-\centering
-\footnotesize
-\begin{tabular}{@{}L{1.7cm}L{6.55cm}@{}}
+\centering\footnotesize
+\begin{tabular}{@{}L{2.6cm}L{7.0cm}L{6.4cm}@{}}
 \toprule
-Area & Criterion and target \\
+Area & Target / acceptance & Evidence and limitation \\
 \midrule
-Functionality & At least 8 of the 11 planned screens work end-to-end against the live back-end; target: all 11 \\
-R analytics & Time series forecast, habit-adherence trends, recommendation ranking, association rules, clustering and evaluation all run in R in the nightly batch, each covered by \pkg{testthat} tests \\
-Green Hours & In rolling-origin evaluation over at least four weeks of SMARD data, the forecast greenest 3-hour window overlaps the actual greenest window on at least 70\,\% of days, and the selected model has a lower MAE than the persistence and seasonal na\"ive baselines \\
-Recommender & In 5-fold cross-validation on synthetic and survey data, the personalised ranking reaches a higher Precision@5 than a popularity baseline \\
-Habit formation & In the two-week pilot, at least two thirds of the participants keep a committed habit with at least 70\,\% plausible check-in adherence, and the mean SRBAI automaticity score rises from the first to the last day (paired test). Because the pilot is shorter than the three-week stability period, the fade rule is validated on simulated check-in histories of at least eight weeks: no more than 10\,\% of faded habits decline afterwards, and adherence before and after the fade is compared with a paired test \\
-Shared flats & At least two WG groups complete a one-week challenge in the pilot, from agreement to final ranking \\
-Usability & Mean System Usability Scale (SUS) score of at least 68, the commonly used average, in the pilot~\cite{sus} \\
-Green software & Median server CPU time and data transferred per user session at least 30\,\% lower in the final version than at the Sprint~4 baseline; no model computed per request; ``Low'' energy impact of the iOS app in a typical session \\
-Process & Every member has been Scrum Master once and Product Owner once; planning, stand-up, review and retrospective evidence in Jira for every sprint; all merged code meets the Definition of Done \\
+O1 Forecast & At least 70\,\% of evaluated days with at least one hour of overlap between forecast and actual greenest window; MAE below daily persistence and weekly seasonal na\"ive & Four-week held-out rolling-origin results: MAE/RMSE, interval coverage, regret, Diebold--Mariano test \\
+O2 Ranking & All 12 habits pass their eligibility and estimate fixtures; no ineligible recommendations; higher Precision@5 than the popularity baseline & Independently rated real profiles; synthetic tests reported separately \\
+O3 Commitment and adherence & At least four of six pilot users with $\geq$70\,\% opportunity adherence; SRBAI change from first to last day; adherence status per participant from the change-point model & Two-week self-reports, no proof of stable habits. Fade rule on simulated eight-week histories: no more than 10\,\% of faded habits decline afterwards \\
+O4 WG groups & At least two WG groups complete a one-week challenge in the pilot, from agreement to final ranking & Group-level scores only; no generalised claims \\
+O5 Estimates & Unit-consistent worked examples, source provenance and visible assumptions; no unsupported savings claims & Calculation fixtures for timing and reduction habits; feedback labelled as estimated \\
+O6 Functionality and usability & All 11 screens pass end-to-end acceptance against the live back-end (at least the required 8); mean SUS $\geq$68~\cite{sus} & Test outcomes and pilot scores \\
+O7 Resource efficiency & 30\,\% lower median server CPU time and network bytes per comparable user-day than the Sprint~4 baseline; no model training or shared forecast generation per request & Repeated controlled workloads including background analytics; memory, storage, latency and client energy impact; trade-offs reported \\
+R analytics & All models run in R on scheduled jobs whose cadence is justified by accuracy, runtime and data availability, each covered by \pkg{testthat} tests & CI results \\
+Process & Five sprints, agreed role rotation, Jira evidence and Definition of Done & Reviewable increments, reproducible code and evaluation artifacts. \\
 \bottomrule
 \end{tabular}
-\end{table}
+\end{table*}
+
+\subsection{Forecast and recommendation evaluation}
+Use rolling-origin evaluation with a chronological training/validation period and at least four weeks of held-out days, reporting actual dates and coverage. At each origin use only historically available inputs. Model selection and tuning precede the final test. Report MAE and RMSE in g CO$_2$/kWh, window overlap of at least one hour, stricter overlap of at least two hours, and intensity regret (observed mean intensity of the recommended feasible window minus the observed best feasible window). Compare identical dates and availability constraints; report unconstrained grid results separately from user-schedule results. A model is deployable only if it meets reliability requirements; a simpler baseline may be selected if more efficient or accurate.
+
+For recommendation evaluation, ask consented respondents to rate eligible candidate habits for relevance/achievability independently of algorithm scores. Record instructions, labels and class/item coverage. Where feasible, split by respondent before tuning; use grouped cross-validation only if sample size supports it, with an untouched test set if possible. Avoid near-duplicate leakage and rule-generated ground truth. Report Precision@5 (using actual returned list length if shorter), Recall@5 where relevance labels are complete, eligibility violations and coverage, comparing utility ranking with the baseline on the same candidates. With insufficient real labels, report descriptive relevance feedback and separately labelled synthetic feasibility results, not a claimed predictive improvement.
+
+\subsection{Pilot and usability}
+The six team members are the planned two-week convenience sample. Record completed and due opportunities, missing data, prompt feedback, task completion, errors and SUS scores~\cite{sus}; collect SRBAI~\cite{srbai} at the start and end where applicable. Report participant-level changes, counts and descriptive summaries. The pilot has no control group and cannot establish causation, generalisation, lasting habits or verified energy savings. Reminder-fading tests on simulated eight-week histories examine software behaviour (including false fades), not real-world nudge effectiveness. The WG challenge is evaluated at group level only.
+
+\subsection{Green software engineering}
+The course requires evaluation and optimisation of the software itself. Following the SCI specification as a reference~\cite{gsf-sci}, define the functional unit as a representative user-day (forecast retrieval, recommendation, dashboard and check-in), plus a separate analytics job. Establish an initial baseline as soon as the relevant components work in Sprint~3, and a complete comparable workflow baseline by Sprint~4. Use the same device, OS, server resources, dataset, model configuration and scripted workload for before/after runs; document cold/warm caches, connectivity and repetitions (at least five where feasible). Record median and variability. Measure client energy impact in Instruments, client/server CPU time, memory, storage, network bytes and latency; profile R runtime and memory with \pkg{bench}/\pkg{profvis}. Include shared nightly jobs allocated over a stated user count, rather than omitting background work from per-user results.
+
+Compare cached versus uncached requests, batch versus individual sync, and model/refit alternatives under equivalent quality and freshness conditions. Document each optimisation and its trade-off. Report energy in joules or Wh only when measurement or a documented estimation method supports it; CPU/network proxies and Xcode energy impact are not direct carbon measurements. Report an SCI estimate only if energy, carbon-intensity and embodied-emissions inputs and functional unit are defensible; otherwise report resource indicators and missing inputs. Repeat measurements after changes and present results on the in-app resource screen.
+
+
 
 \section{Risks and Mitigation}
-Table~\ref{tab:risks} lists the main risks identified during topic selection and how the team intends to handle them. The risk register is kept in Jira and reviewed in every Sprint Retrospective.
-
+Table~\ref{tab:risks} lists the main risks and how the team handles them; the risk register is kept in Jira and reviewed in every Sprint Retrospective.
 \begin{table}[!t]
-\caption{Risks and Mitigation}
+\caption{Principal risks and fallback decisions}
 \label{tab:risks}
-\centering
-\footnotesize
-\begin{tabular}{@{}L{3.3cm}L{5cm}@{}}
+\centering\footnotesize
+\begin{tabular}{@{}L{2.65cm}L{5.5cm}@{}}
 \toprule
 Risk & Mitigation \\
 \midrule
-No real users to train models on & Synthetic users from Stromspiegel, UBA and REFIT; survey in Sprint~2; pilot with the team in Sprint~5 \\
-Users cannot measure their own kWh & Estimate from the profile and public statistics; optional meter readings \\
-SMARD API changes or downtime & Nightly caching; fallback to the stored dataset; ingestion isolated in one R module \\
-R skills uneven across the team & Two R owners; shared R scripts; pair-programming sessions \\
-Forecast models too slow or unstable to refit every night & Sliding training window instead of the full history; fall back to the best simpler model (ETS or seasonal na\"ive) if a refit fails or misses its time budget \\
-Nudges feel manipulative or annoying & User-chosen commitments, mute option, ``why this'' on every tip, prompts fade once a habit is formed \\
-Data on the phone and on the server drift apart & The phone is the source of truth for personal data; check-ins are uploaded one way with unique event IDs, so a repeated upload changes nothing \\
-iOS-only app excludes flatmates with Android phones & Client-independent REST API defined first, so a web or Android client can be added later; Android support listed as future work \\
-Scope too large for one semester & Eight screens required, eleven planned; the additional screens are the first candidates to be descoped \\
+Insufficient real labels/interactions & Keep explainable rules; separate synthetic tests from real evidence; do not deploy unvalidated collaborative models. \\
+Missing archived forecasts or factors & Use univariate baseline; withhold unsupported estimates; flag freshness and coverage. \\
+Scope too large for one semester & Catalogue limited to 12 habits; eight screens required, eleven planned, the three additional screens are the first candidates to be descoped \\
+Forecast models too slow or unstable to refit & Sliding training window; fall back to the best simpler model (ETS or seasonal na\"ive) if a refit fails or misses its time budget \\
+Unreliable iOS refresh & Foreground refresh, expiry labels, local reminders only with current data. \\
+Privacy and nudge fatigue & Consent, minimal collection, deletion, opt-in and mute controls. \\
+Small pilot or unavailable devices & Document actual participation and missing data; use scripted functional tests separately. \\
+Resource measurement limits & Report supported indicators; avoid unsupported energy/carbon figures. \\
 \bottomrule
 \end{tabular}
 \end{table}
 
+\FloatBarrier
 \section{Deliverables}
 \begin{enumerate}
 \item Personas, scenarios and user stories
 \item Wireframes and mockups (Figma)
 \item System architecture document with justification of the architectural style
 \item UML models: use case, class, activity and sequence diagrams
-\item Working native iOS app with back-end and R analytics service; the server side containerised with Docker
-\item Green software evaluation: baseline, optimisations and measured trend of the app's own footprint
+\item Working native iOS app with the eight required screens (eleven targeted), back-end and R analytics service; the server side containerised with Docker
+\item Reproducible R pipeline, forecasting, adherence and recommendation code with evaluation results
+\item Green software evaluation: baseline, optimisations and measured trend of the app's own resource use
 \item Jira project with Scrum evidence, artifacts and team contract, accessible to the instructor
 \item User documentation and final project report
 \end{enumerate}
 
 \section{Conclusion}
-Home Energy Coach is aimed at people whom most energy advice ignores: students and renters in shared flats, who cannot renovate their building but can change when and how they use energy. It applies time series analysis to public data on the German electricity grid and to each user's check-ins, and combines it with a short user profile to recommend habits that fit each flat and each schedule, and it uses small commitments, prompts at the right moment and immediate feedback to turn those habits into routines. All analysis runs in a separate R service, as the course requires, and as nightly batch jobs, and personal data stays on the phone; both keep the app's own footprint low. The defined scope, the measurable success criteria, the role rotation for all six members and the pilot with the team are meant to let the final delivery report measured results for both the recommender and the greenness of the software.
+Home Energy Coach is aimed at people whom most energy advice ignores: students and renters in shared flats, who cannot renovate their building but can change when and how they use energy. It applies time series analysis to public data on the German electricity grid and to each user's check-ins, and combines it with a short profile to recommend habits that fit each flat and each schedule. Small commitments, prompts at the right moment, immediate feedback and the WG challenge are designed to support repeated participation. All analysis runs in a separate R service with scheduled jobs and an on-demand initial ranking, and detailed personal data stay on the phone while the server keeps only the minimum required records; this local storage and caching is designed to keep the app's own footprint low, which the green software evaluation measures. The defined scope, the measurable success criteria with their evidence, the role rotation and the pilot let the final delivery report measured results for the forecast, the recommender and the greenness of the software.
 
 \begin{thebibliography}{00}
 \bibitem{rcore} R Core Team, \emph{R: A Language and Environment for Statistical Computing}, R Foundation for Statistical Computing, Vienna, Austria, 2025. [Online]. Available: \url{https://www.R-project.org/}
