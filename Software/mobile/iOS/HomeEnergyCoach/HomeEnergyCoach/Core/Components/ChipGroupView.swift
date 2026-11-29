@@ -82,7 +82,7 @@ final class ChipGroupView: UIView {
             addSubview(chip)
             chip.addAction(UIAction { [weak self] _ in self?.didTap(index) }, for: .primaryActionTriggered)
         }
-        select(selectedIndices)
+        setSelectedIndices(selectedIndices)
 
         registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { (view: ChipGroupView, _: UITraitCollection) in
             view.setNeedsLayout()
@@ -97,7 +97,7 @@ final class ChipGroupView: UIView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    func select(_ indices: Set<Int>) {
+    func setSelectedIndices(_ indices: Set<Int>) {
         selectedIndices = indices
         for (index, chip) in chips.enumerated() {
             chip.isSelected = indices.contains(index)
@@ -108,9 +108,9 @@ final class ChipGroupView: UIView {
         if allowsMultipleSelection {
             var indices = selectedIndices
             if indices.contains(index) { indices.remove(index) } else { indices.insert(index) }
-            select(indices)
+            setSelectedIndices(indices)
         } else {
-            select([index])
+            setSelectedIndices([index])
         }
         onSelectionChange?(index)
     }

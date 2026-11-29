@@ -1,0 +1,62 @@
+digraph UseCase {
+  rankdir=LR; newrank=true; nodesep=0.18; ranksep=0.9; pad=0.3;
+  fontname="DejaVu Sans"; label="Use case diagram – Home Energy Coach"; labelloc=t; fontsize=16;
+  node [fontname="DejaVu Sans", fontsize=11];
+  edge [fontname="DejaVu Sans", fontsize=9, arrowhead=none, color="#1B4332"];
+
+  student  [shape=none, image="actor.png", label="Student / renter", labelloc=b, height=1.1];
+  member   [shape=none, image="actor.png", label="WG member", labelloc=b, height=1.1];
+  sched    [shape=none, image="actor.png", label="Scheduler\n«timer»", labelloc=b, height=1.1];
+  smard    [shape=box, style="rounded", label="«external system»\nSMARD\n(Bundesnetzagentur)"];
+  ranalysis[shape=box, style="rounded", label="«system»\nR analytics batch"];
+
+  subgraph cluster_sys {
+    label="Home Energy Coach"; style="rounded"; color="#40916C"; penwidth=2; fontsize=13;
+    node [shape=ellipse, style=filled, fillcolor="#F1FAF4", color="#40916C"];
+    uc1  [label="Create account"];
+    uc2  [label="Join WG with\ninvite code"];
+    uc3  [label="Log in"];
+    uc3b [label="Log in with\nFace ID"];
+    uc4  [label="Complete home\nquestionnaire (O1–O6)"];
+    uc5  [label="Get personalised\nplan (O7)"];
+    uc6  [label="View dashboard"];
+    uc7  [label="View Green Hours\nforecast"];
+    uc8  [label="Start or dismiss\na habit"];
+    uc9  [label="See why a habit\nis recommended"];
+    uc10 [label="Check in a habit"];
+    uc11 [label="Receive green-hour\nreminder"];
+    uc12 [label="Tick off quick wins"];
+    uc13 [label="View impact\n(CO₂ saved)"];
+    uc14 [label="Manage privacy\n& data"];
+    uc14a[label="Export my data"];
+    uc14b[label="Delete my account"];
+    uc15 [label="View app's own\ngreen-software footprint"];
+    uc16 [label="Create WG /\nrotate invite code"];
+    uc17 [label="Sign WG agreement"];
+    uc18 [label="Follow WG challenge"];
+    uc19 [label="Ingest SMARD\ngrid data"];
+    uc20 [label="Forecast tomorrow's\ngrid CO₂"];
+    uc21 [label="Run nightly analysis\n(clusters, ranking,\nhabit strength)"];
+  }
+
+  // primary actors
+  student -> {uc1 uc3 uc4 uc6 uc7 uc8 uc10 uc11 uc12 uc13 uc14 uc15};
+  member  -> {uc16 uc17 uc18};
+  member  -> student [arrowhead=empty, style=solid, label="  is a", constraint=false];
+
+  // secondary actors on the right
+  {uc19} -> smard;
+  {uc20 uc21} -> ranalysis;
+  sched -> {uc19 uc21} [dir=back];
+
+  // include / extend (dashed, open arrow)
+  edge [style=dashed, arrowhead=vee, constraint=false];
+  uc4  -> uc5  [label="«include»"];
+  uc19 -> uc20 [label="«include»"];
+  uc14a-> uc14 [label="«extend»"];
+  uc14b-> uc14 [label="«extend»"];
+  uc2  -> uc1  [label="«extend»"];
+  uc3b -> uc3  [label="«extend»"];
+  uc9  -> uc8  [label="«extend»"];
+  uc2  -> uc16 [style=invis];
+}

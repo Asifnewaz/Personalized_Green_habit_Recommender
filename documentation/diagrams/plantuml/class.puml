@@ -1,0 +1,160 @@
+@startuml class
+title Class diagram – Home Energy Coach domain model
+hide empty members
+class User {
+  id: UUID
+  name: String
+  email: String
+  passwordHash: String
+  termsVersion: String
+  consentAt: DateTime
+  --
+  register(...)
+  logIn(email, password)
+  exportData(): JSON
+  deleteAccount()
+}
+class PrivacySettings {
+  shareProgressWithWG: Bool
+  improveRecommendations: Bool
+  reminders: Bool
+}
+class HouseholdProfile {
+  householdSize: Int
+  flatSize: FlatSize
+  postcodeRegion: String
+  yearlyKwh: Int [0..1]
+  hotWater: HotWaterSystem
+  showerDuration: ShowerDuration
+  heating: HeatingSystem
+  appliances: Appliance [*]
+  focus: CoachFocus [*]
+  nudgeFrequency: NudgeFrequency
+  --
+  estimateCO2(): Double
+}
+class UserType <<k-means cluster>> {
+  name: String
+  centroid: Double [*]
+  modelVersion: String
+}
+class HomeHours <<stored on phone only>> {
+  dayType: DayType
+  dayParts: DayPart [*]
+}
+class UserHabit {
+  status: HabitStatus
+  startedOn: Date
+  dismissedUntil: Date [0..1]
+  automaticity: Double
+  --
+  start()
+  dismiss(until: Date)
+  habitStrength(): Double
+}
+class CheckIn {
+  date: Date
+  occurredAt: DateTime
+  state: CheckInState
+}
+class Habit {
+  code: String (H01–H22)
+  title: String
+  category: HabitCategory
+  effort: 1..3
+  impact: 1..3
+  co2SavingKgPerYear: Double
+}
+class Recommendation {
+  rank: Int
+  adoptionProbability: Double
+  createdAt: DateTime
+  modelVersion: String
+}
+class Reason {
+  reasonCode: String
+  params: Map
+  text: String
+}
+class WG {
+  id: UUID
+  name: String
+  inviteCode: String
+  --
+  rotateInviteCode()
+  totalCO2Saved(): Double
+}
+class WGMembership <<association class>> {
+  joinedAt: DateTime
+  avatarColor: String
+}
+class WGAgreement {
+  rules: String [*]
+  version: Int
+  signedBy: User [*]
+  --
+  sign(user: User)
+}
+class WGChallenge {
+  month: YearMonth
+  targetKgCO2: Double
+  progressKgCO2: Double
+  --
+  close()
+}
+class GridIntensity {
+  date: Date
+  hour: 0..23
+  gramsCO2PerKWh: Double
+  kind: actual | forecast
+  source: "SMARD"
+}
+class GreenWindow <<computed on phone>> {
+  start: DateTime
+  end: DateTime
+  avgGramsCO2PerKWh: Double
+  --
+  compute(forecast, homeHours)
+}
+enum HabitCategory {
+  timing
+  reduction
+  one_time
+}
+enum HabitStatus {
+  next
+  active
+  automatic
+  dismissed
+}
+enum CheckInState {
+  none
+  done
+  partial
+}
+enum DayPart {
+  morning
+  midday
+  afternoon
+  evening
+  night
+}
+
+User "1" *-- "1" PrivacySettings
+User "1" *-- "0..1" HouseholdProfile
+User "1" *-- "1" HomeHours
+User "1" *-- "0..*" UserHabit
+User "1" --> "0..*" Recommendation : receives
+User "1..*" -- "0..1" WG : member of
+(User, WG) .. WGMembership
+WG "1" *-- "0..1" WGAgreement
+WG "1" *-- "0..*" WGChallenge
+HouseholdProfile "*" --> "1" UserType : classified as
+UserHabit "1" *-- "0..*" CheckIn
+UserHabit "*" --> "1" Habit : tracks
+Recommendation "*" --> "1" Habit : recommends
+Recommendation "1" *-- "1..*" Reason
+Habit "0..*" -- "0..*" Habit : pairs with (association rules)
+GreenWindow ..> HomeHours : <<use>>
+GreenWindow ..> GridIntensity : <<use>>
+@enduml

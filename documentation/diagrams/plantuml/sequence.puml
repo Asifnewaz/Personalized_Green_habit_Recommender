@@ -1,0 +1,50 @@
+@startuml sequence
+title Sequence diagram – questionnaire → personal plan → start habit → green-hour reminder
+actor Student
+participant ":iOS app" as App
+participant ":Backend API" as API
+database ":PostgreSQL" as DB
+participant ":R analytics batch" as R
+ref over DB, R : nightly batch (earlier, in the cleanest hour):\nwrite centroids, habit ranking per type, tomorrow's CO₂ forecast
+Student -> App : answer questionnaire O1–O6
+activate App
+App -> App : keep home hours on the phone
+App -> API : PUT /me/profile (answers)
+activate API
+API -> DB : save profile (postcode → region)
+DB --> API : ok
+API -> DB : read k-means centroids
+DB --> API : centroids
+API -> API : nearest centroid → user type
+API -> DB : read habit ranking for user type
+DB --> API : ranked habits + reasons
+API --> App : 200 plan (user type, CO₂ estimate, first 3 habits)
+deactivate API
+App --> Student : show "Your plan" (O7)
+deactivate App
+Student -> App : tap "Start habit" on H07
+activate App
+App -> API : POST /me/plan/habits/H07/start
+activate API
+API -> DB : insert user_habit (status = active)
+DB --> API : ok
+API --> App : 200 OK
+deactivate API
+deactivate App
+App -> API : GET /grid/intensity?date=tomorrow (If-None-Match)
+activate App
+activate API
+alt forecast ready
+  API -> DB : read cached forecast
+  DB --> API : 24 hourly g CO₂/kWh values
+  API --> App : 200 forecast (or 304 Not Modified)
+else not ready yet
+  API --> App : 503 Service Unavailable + Retry-After
+  App -> App : reuse last forecast, retry later
+end
+deactivate API
+App -> App : green window = forecast ∩ home hours
+App -> App : schedule local notification
+App -> Student : reminder: "Greenest window today 12–15 h"
+deactivate App
+@enduml
