@@ -1,16 +1,19 @@
 FROM rocker/tidyverse:4.4.2
 
-# Install system libraries for plumber (libsodium) and sparse matrix/graph deps
+# Install system libraries required by plumber, forecast, arules, and recommenderlab
 RUN apt-get update && apt-get install -y --no-install-recommends \
     libsodium-dev \
     libglpk-dev \
+    libgsl-dev \
     && rm -rf /var/lib/apt/lists/*
 
-# Install remaining CRAN packages from Posit Package Manager (pre-compiled Ubuntu binaries)
-RUN Rscript -e "options(repos = c(CRAN = 'https://packagemanager.posit.co/cran/__linux__/noble/latest')); \
-  pkgs <- c('plumber', 'here', 'forecast', 'recommenderlab', 'arules'); \
-  install.packages(pkgs, Ncpus = 2); \
-  invisible(lapply(c(pkgs, 'jsonlite', 'httr2', 'dplyr', 'tidyr', 'stringr', 'lubridate', 'readr', 'purrr'), library, character.only = TRUE))"
+# Install required CRAN packages via rocker's install2.r
+RUN install2.r --error --skipinstalled -n 2 \
+    plumber \
+    here \
+    forecast \
+    arules \
+    recommenderlab
 
 WORKDIR /app
 
@@ -22,4 +25,4 @@ COPY . /app/r_service
 
 EXPOSE 8001
 
-ENTRYPOINT ["Rscript", "-e", "pr <- plumber::plumb('/app/r_service/plumber.R'); pr$run(host = '0.0.0.0', port = 8001)"]
+ENTRYPOINT ["Rscript", "-e", "plumber::pr_run(plumber::pr('/app/r_service/plumber.R'), host = '0.0.0.0', port = 8001)"]
