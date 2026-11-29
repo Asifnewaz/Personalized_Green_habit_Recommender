@@ -18,7 +18,7 @@
 \node[box] (fe) {\textbf{Front-end}\\ native iOS app\\ Swift / SwiftUI\\[1pt] \scriptsize local notifications,\\ \scriptsize on-device database (SwiftData)};
 \node[box, right=of fe] (be) {\textbf{Back-end API}\\ FastAPI (REST/JSON)\\[1pt] \scriptsize auth, habits, check-in sync,\\ \scriptsize WG groups, scheduler, R bridge};
 \node[data, right=of be] (db) {\textbf{PostgreSQL}\\[1pt] \scriptsize WG groups, pseudonymous\\ \scriptsize check-ins, grid cache,\\ \scriptsize model results (written by API)};
-\node[box, below=14mm of be] (r) {\textbf{R analytics service}\\ \pkg{plumber} API\\[1pt] \scriptsize time series forecast,\\ \scriptsize adherence trends,\\ \scriptsize utility ranking, evaluation};
+\node[box, below=14mm of be] (r) {\textbf{R analytics service}\\ \pkg{plumber} API\\[1pt] \scriptsize time series forecast,\\ \scriptsize relevance model and ranking,\\ \scriptsize adherence, evaluation};
 \node[box, left=of r] (od) {\textbf{Open data}\\[1pt] \scriptsize SMARD (grid mix),\\ \scriptsize UBA factors, Stromspiegel,\\ \scriptsize REFIT};
 \draw[darr] (fe) -- node[lbl, above] {REST / JSON, daily sync} (be);
 \draw[darr] (be) -- node[lbl, above] {SQL} (db);
