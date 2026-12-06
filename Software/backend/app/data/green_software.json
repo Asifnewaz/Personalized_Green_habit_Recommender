@@ -1,0 +1,9 @@
+{
+  "_note": "Maintained by hand by the Green Software team. 'sprints' are filled in from the sprint measurement routine (TECH_STACK_AND_SUSTAINABILITY.md section 5.6). The 'metrics' block of GET /meta/green-software is measured live by the API middleware.",
+  "sprints": [],
+  "changes": [
+    "R models run in one nightly batch, not per request",
+    "SMARD data cached once a day",
+    "Small payloads, no autoplay media"
+  ]
+}
