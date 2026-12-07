@@ -1,0 +1,5 @@
+method,MAE,RMSE,MAPE,window_exact,window_pm1,saving_captured
+latest,86.3,116.1,33,35.7,68.1,78.2
+mean28,88.1,110.3,36.4,44.5,78.9,85.6
+mean7,89,113.7,36.3,43.3,78.5,85.5
+week,118.7,153.3,46.5,32.1,66.5,73.4
