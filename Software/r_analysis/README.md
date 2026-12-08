@@ -25,3 +25,5 @@ grid (24 values, g CO₂/kWh) and find the greenest window. This feeds
 **Data.** SMARD.de, Bundesnetzagentur (CC BY 4.0), downloaded as hourly CSVs (one per category and year) into `data/`. `extras/smard_api_fetch.R` is an alternative that pulls the same data from SMARD's JSON API, for the nightly job later. SMARD has no CO₂ series, so step 1
 computes it: Σ(generation × emission factor) / Σ generation. Factors and their
 derivation are documented at the top of `01_prepare_data.R`.
+
+**Review.** `AUDIT_GUIDE.md` lists every definition, parameter, reported number and known weakness, so the analysis can be checked independently. `PROGRESS_time_series.md` is the plain-language summary.
