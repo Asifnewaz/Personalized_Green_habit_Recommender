@@ -1,0 +1,10 @@
+step,model,method,MAE,RMSE,MAPE,window_exact,window_pm1,winter_saving,saving_captured,MAE_Winter,MAE_Spring,MAE_Summer,MAE_Autumn
+Step 5: + day-ahead inputs,Regression + ARIMA errors + calendar (final),reg_arima_cal,28.8,37.3,12.8,60.8,89.9,89.2,96,27,32,29,27
+Step 5: + day-ahead inputs,Regression + ARIMA + Fourier,reg_arima_fourier,29.7,38.4,13.1,61.9,88.8,85.8,95.1,30,33,28,28
+Step 5: + day-ahead inputs,Regression + ARIMA errors,reg_arima,29.7,38.6,13.3,60.5,89.9,88.5,95.9,27,34,31,28
+Step 5: + day-ahead inputs,Regression (no ARIMA),reg_lm,30.2,39,12.1,58.9,85.5,84.5,94.4,34,34,28,25
+Step 4: own history,MSTL + ARIMA,mstl_arima,78.1,103.2,31.1,41.9,76.7,60.8,87.1,81,81,67,83
+Step 3: baseline,Baseline: copy latest day,baseline_latest,86.5,116.3,33.1,35.6,68.2,42,78.3,84,93,75,94
+Step 4: own history,MSTL + ETS,mstl_ets,86.6,113.7,34.9,40.5,74,57.9,85.6,85,92,79,90
+Step 3: baseline,Baseline: 28-day average,baseline_mean28,89.2,111.7,38.3,43.3,78.6,57.4,86.2,90,91,73,103
+Step 4: own history,ARIMA + Fourier,arima_fourier,94.6,119,37.6,29,67.4,33,78.8,87,105,83,103

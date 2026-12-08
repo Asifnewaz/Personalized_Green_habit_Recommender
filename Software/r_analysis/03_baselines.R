@@ -53,14 +53,21 @@ grid <- d |>
 dates <- unique(grid$date_local)
 Y <- matrix(grid$y, ncol = 24, byrow = TRUE, dimnames = list(as.character(dates), 0:23))
 
+# Inputs use Yi: the same grid with the missing spring daylight-saving hour interpolated
+# (otherwise every 28-day average that touches that day would be missing).
+# Scoring uses Y: real values only.
+v  <- as.vector(t(Y)); ok <- which(!is.na(v)); last_ok <- max(ok)
+v[1:last_ok] <- approx(ok, v[ok], xout = 1:last_ok)$y
+Yi <- matrix(v, ncol = 24, byrow = TRUE, dimnames = dimnames(Y))
+
 # ---- Baseline rules (i = row of the target day; i-1 = "today" when forecasting) --------
 today_h <- 1:(KNOWN_UNTIL + 1)        # matrix columns for hours 00–16
 late_h  <- (KNOWN_UNTIL + 2):24       # hours 17–23, not yet published today
 
-latest <- function(i) c(Y[i - 1, today_h], Y[i - 2, late_h])
-week   <- function(i) Y[i - 7, ]
-mean_k <- function(k) function(i) c(colMeans(Y[(i - k):(i - 1), today_h, drop = FALSE]),
-                                    colMeans(Y[(i - k - 1):(i - 2), late_h, drop = FALSE]))
+latest <- function(i) c(Yi[i - 1, today_h], Yi[i - 2, late_h])
+week   <- function(i) Yi[i - 7, ]
+mean_k <- function(k) function(i) c(colMeans(Yi[(i - k):(i - 1), today_h, drop = FALSE]),
+                                    colMeans(Yi[(i - k - 1):(i - 2), late_h, drop = FALSE]))
 methods <- list(latest = latest, week = week, mean7 = mean_k(7), mean28 = mean_k(28))
 
 # ---- Green-window helpers -------------------------------------------------------------

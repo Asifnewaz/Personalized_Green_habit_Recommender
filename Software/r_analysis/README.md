@@ -11,10 +11,14 @@ grid (24 values, g CO₂/kWh) and find the greenest window. This feeds
 | 1 | `01_prepare_data.R` | SMARD CSV downloads (2023 → today) → one hourly table with CO₂ intensity, wind/solar/load actuals and day-ahead forecasts | Data section, emission-factor table |
 | 2 | `02_explore.R` | Plots, daily/weekly/yearly seasonality, STL decomposition, ACF | EDA figures |
 | 3 | `03_baselines.R` | Seasonal naive (yesterday, last week), 7-day hourly mean | The bar every model must beat |
-| 4 | `04_models.R` | ARIMA + Fourier terms (24 h & 168 h), MSTL + ETS, TBATS (`forecast` package) | Model comparison |
-| 5 | `05_regression.R` | Dynamic regression: intensity ~ forecast wind, solar, load (SMARD day-ahead) + ARIMA errors | Best model |
-| 6 | `06_evaluate.R` | Rolling-origin backtest: forecast issued 18:00 for next day; MAE, RMSE, MAPE, **green-window hit rate** | Evaluation chapter |
+| 4 | `04_models.R` | MSTL + ETS, MSTL + ARIMA, ARIMA + Fourier terms (24 h & 168 h); TBATS tested and dropped (unstable). Best: MSTL + ARIMA, MAE 78.1 (−10% vs baseline) | Model comparison |
+| 4b | `04b_final_model.R` | Fits the final MSTL + ARIMA once on the newest 8 weeks, saves it (`models/mstl_arima_model.rds`), reloads it and forecasts tomorrow + green window | Model demo, forecast figure |
+| 5 | `05_regression.R` | Regression on SMARD day-ahead forecasts (wind + solar share of load, load) with ARIMA errors; variants with Fourier terms and calendar inputs. **Final model `reg_arima_cal`: MAE 28.8 (−67% vs baseline, −63% vs step 4)** | Best model |
+| 5b | `05b_final_model.R` | Fits the final model once, saves `models/reg_arima_model.rds`, forecasts tomorrow + green window | Model demo, forecast figure |
+| 6 | `06_evaluate.R` | All 8 models compared; Diebold-Mariano tests, 80%/95% interval coverage, error by hour/month/day type, residual checks, worst days, CO₂ saved for app users | Evaluation chapter |
 | 7 | `plumber.R` | Nightly job writes the forecast; API returns 24 values + window | Integration with FastAPI |
+
+`00_helpers.R` holds the shared forecast setting (18:00 cut-off, 365 test days) and scoring, used from step 4 on.
 
 **Packages.** readr, dplyr, tidyr, lubridate, ggplot2, patchwork; from step 2: `forecast` (MSTL, Fourier terms, ARIMA, TBATS).
 
