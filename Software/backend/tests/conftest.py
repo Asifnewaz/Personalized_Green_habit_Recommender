@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -88,9 +90,35 @@ def clock():
     return Clock(NOW)
 
 
+# Set HEC_TEST_DATABASE_URL (e.g. postgresql://localhost/hec_test) to run every test against PostgreSQL.
+TEST_DB = os.getenv("HEC_TEST_DATABASE_URL")
+DATA_TABLES = ["users", "wgs", "grid_days", "app_meta"]  # everything else cascades from these
+
+
+@pytest.fixture(scope="session")
+def pg_repo():
+    if not TEST_DB:
+        pytest.skip("HEC_TEST_DATABASE_URL not set")
+    from app.db.postgres import PostgresRepository
+
+    repo = PostgresRepository(TEST_DB)
+    yield repo
+    repo.close()
+
+
+def _clean(repo):
+    with repo._pool.connection() as conn:
+        conn.execute(f"TRUNCATE {', '.join(DATA_TABLES)} CASCADE")
+    repo._metrics.clear()
+
+
 @pytest.fixture
-def repo():
-    return InMemoryRepository()
+def repo(request):
+    if not TEST_DB:
+        return InMemoryRepository()
+    pg = request.getfixturevalue("pg_repo")
+    _clean(pg)
+    return pg
 
 
 @pytest.fixture

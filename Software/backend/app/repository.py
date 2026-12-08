@@ -4,9 +4,9 @@ The API only talks to `Repository`. Two implementations exist today:
 
 * `InMemoryRepository`  - for tests and local development.
 * `JsonFileRepository`  - the same, but every write is saved to one JSON file.
+* `PostgresRepository`  - PostgreSQL (app/db/postgres.py, schema in app/db/migrations).
 
-A PostgreSQL implementation (API_REQUIREMENTS.md section 7) can be added later
-by implementing `Repository`; no router or service needs to change.
+Routers and services only see `Repository`, so they do not change with the store.
 Records are plain dicts with JSON-safe values (ISO strings for dates).
 """
 
@@ -398,6 +398,10 @@ class JsonFileRepository(InMemoryRepository):
 
 
 def make_repository(store: str) -> Repository:
+    """`memory`, a postgresql:// URL, or a path to a JSON file."""
     if store == "memory":
         return InMemoryRepository()
+    if store.startswith(("postgresql://", "postgres://")):
+        from .db.postgres import PostgresRepository  # psycopg is only needed for this store
+        return PostgresRepository(store)
     return JsonFileRepository(store)

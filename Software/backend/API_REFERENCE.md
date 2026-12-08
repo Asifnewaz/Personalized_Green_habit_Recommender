@@ -599,12 +599,9 @@ The same jobs can be run from the command line: `python -m app.jobs grid` or `py
 
 ## 8. Storage
 
-There is no database yet. All data goes through the `Repository` interface (`app/repository.py`):
-
-- `HEC_STORE=memory` (default): in memory, lost on restart.
-- `HEC_STORE=/path/store.json`: same, but saved to a JSON file after every write.
-
-Adding PostgreSQL means writing one new `Repository` class; endpoints and services do not change. Request metrics are kept in memory only.
+Data is stored in **PostgreSQL** when `HEC_DATABASE_URL` is set (schema: [`DATABASE.md`](DATABASE.md)). Without it the
+API falls back to an in-memory store (lost on restart) or, with `HEC_STORE=/path/store.json`, a JSON file. All three
+implement the same `Repository` interface, so the API behaves the same with each. Request metrics are kept in memory only.
 
 ---
 

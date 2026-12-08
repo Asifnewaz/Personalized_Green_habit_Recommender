@@ -11,17 +11,19 @@ Implements the public REST API in [`API_REQUIREMENTS.md`](API_REQUIREMENTS.md) (
 Go", and leaves the choice open (its section 6, question 1). The team already knows Python, and the R contract tests
 in section 6 are planned in `pytest`. To keep the footprint low, run **one** Uvicorn worker, as that document asks.
 
-## No database yet
+## Storage: PostgreSQL
 
-All storage goes through the `Repository` interface in `app/repository.py`:
+All storage goes through the `Repository` interface in `app/repository.py`. The store is chosen by
+`HEC_DATABASE_URL` (or `HEC_STORE`):
 
 | Implementation | Use | Select with |
 |---|---|---|
-| `InMemoryRepository` | tests, local development | `HEC_STORE=memory` (default) |
-| `JsonFileRepository` | single-process pilot; state survives restarts | `HEC_STORE=/path/to/store.json` |
+| `PostgresRepository` | **the real database** | `HEC_DATABASE_URL=postgresql://localhost:5432/hec` |
+| `InMemoryRepository` | quick local runs, default for tests | nothing set (`HEC_STORE=memory`) |
+| `JsonFileRepository` | demo without a database server | `HEC_STORE=/path/to/store.json` |
 
-A PostgreSQL implementation can be added later by implementing `Repository` (the tables in section 7 of the
-requirements map one-to-one to its method groups). No router or service has to change.
+The schema is described in [`DATABASE.md`](DATABASE.md) and defined in `app/db/migrations/001_init.sql`.
+Migrations run automatically when the API starts, or by hand with `python -m app.db migrate`.
 
 ## R stays the analysis tool
 
@@ -59,24 +61,40 @@ interim value. CO₂ per check-in is R's per-user `est_co2_kg_year` divided by t
 
 ## Run
 
+PostgreSQL 17 (Homebrew), once per machine:
+
+```bash
+brew install postgresql@17
+brew services start postgresql@17
+/opt/homebrew/opt/postgresql@17/bin/createdb hec
+/opt/homebrew/opt/postgresql@17/bin/createdb hec_test
+```
+
+The API:
+
 ```bash
 cd Software/backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
+export HEC_DATABASE_URL=postgresql://localhost:5432/hec
 HEC_JWT_SECRET=change-me HEC_INTERNAL_TOKEN=change-me uvicorn app.main:app --reload
 ```
 
+Look at the data with `/opt/homebrew/opt/postgresql@17/bin/psql hec` (for example `\dt`, `SELECT * FROM users;`).
+
 OpenAPI: <http://localhost:8000/docs>. Environment variables: `HEC_JWT_SECRET`, `HEC_R_SERVICE_URL`
-(default `http://localhost:8001`), `HEC_R_TIMEOUT_S`, `HEC_STORE`, `HEC_INTERNAL_TOKEN`, `HEC_MIN_APP_VERSION`,
+(default `http://localhost:8001`), `HEC_R_TIMEOUT_S`, `HEC_DATABASE_URL`, `HEC_STORE`, `HEC_INTERNAL_TOKEN`, `HEC_MIN_APP_VERSION`,
 `HEC_LOGIN_REQUIRED`.
 
 ## Test
 
 ```bash
-pytest
+pytest                                                          # in-memory store
+HEC_TEST_DATABASE_URL=postgresql://localhost:5432/hec_test pytest   # whole suite against PostgreSQL
 ```
 
-The tests use a fake R service that returns payloads in the same shape as `plumber.R`. A contract test against a
+With `HEC_TEST_DATABASE_URL` set, every API test runs against PostgreSQL (tables are emptied before each test;
+use a separate test database), plus the checks in `tests/test_postgres.py`. The tests use a fake R service that returns payloads in the same shape as `plumber.R`. A contract test against a
 running R container (section 6) is still to do.
 
 ## Not done yet
@@ -85,4 +103,5 @@ running R container (section 6) is still to do.
 - `Idempotency-Key` header on `POST` creates (all retried writes are already `PUT` or idempotent `POST`).
 - German server texts (`Accept-Language`); responses carry `reason_code` and English `text`.
 - Typed response models in the OpenAPI spec (request bodies are typed).
-- Green-software metrics are kept in memory per process; nightly aggregation into a table comes with the database.
+- Green-software metrics are kept in memory per process; a nightly aggregation into an `api_metrics` table is still to do.
+- Scheduled purge of expired refresh tokens (section 6.1); `DELETE /me` already removes a user's rows at once.
