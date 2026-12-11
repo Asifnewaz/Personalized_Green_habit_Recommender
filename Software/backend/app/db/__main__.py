@@ -2,19 +2,20 @@
 
 import sys
 
-import psycopg
-
 from ..config import Settings
-from . import migrate
+from . import connect, is_mysql_url, migrate
 
 
 def main(argv: list[str]) -> int:
-    dsn = Settings().store
-    if argv != ["migrate"] or not dsn.startswith(("postgresql://", "postgres://")):
-        print(__doc__ + "\nSet HEC_DATABASE_URL=postgresql://user@localhost:5432/hec first.")
+    url = Settings().store
+    if argv != ["migrate"] or not is_mysql_url(url):
+        print(__doc__ + "\nSet HEC_DATABASE_URL=mysql://root@127.0.0.1:3306/hec first.")
         return 2
-    with psycopg.connect(dsn) as conn:
+    conn = connect(url)
+    try:
         applied = migrate(conn)
+    finally:
+        conn.close()
     print("Applied: " + (", ".join(applied) if applied else "nothing (schema is up to date)"))
     return 0
 

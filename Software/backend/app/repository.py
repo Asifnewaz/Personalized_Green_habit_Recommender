@@ -4,7 +4,7 @@ The API only talks to `Repository`. Two implementations exist today:
 
 * `InMemoryRepository`  - for tests and local development.
 * `JsonFileRepository`  - the same, but every write is saved to one JSON file.
-* `PostgresRepository`  - PostgreSQL (app/db/postgres.py, schema in app/db/migrations).
+* `MySQLRepository`     - MySQL / MariaDB (app/db/mysql.py, schema in app/db/migrations).
 
 Routers and services only see `Repository`, so they do not change with the store.
 Records are plain dicts with JSON-safe values (ISO strings for dates).
@@ -374,7 +374,7 @@ class InMemoryRepository(Repository):
 class JsonFileRepository(InMemoryRepository):
     """In-memory store that writes its whole state to a JSON file after each change.
 
-    Good enough for a single-process pilot; swap for PostgreSQL when the
+    Good enough for a single-process pilot; use MySQL when the
     database is introduced.
     """
 
@@ -398,10 +398,10 @@ class JsonFileRepository(InMemoryRepository):
 
 
 def make_repository(store: str) -> Repository:
-    """`memory`, a postgresql:// URL, or a path to a JSON file."""
+    """`memory`, a mysql:// URL, or a path to a JSON file."""
     if store == "memory":
         return InMemoryRepository()
-    if store.startswith(("postgresql://", "postgres://")):
-        from .db.postgres import PostgresRepository  # psycopg is only needed for this store
-        return PostgresRepository(store)
+    if store.startswith(("mysql://", "mariadb://")):
+        from .db.mysql import MySQLRepository  # PyMySQL is only needed for this store
+        return MySQLRepository(store)
     return JsonFileRepository(store)

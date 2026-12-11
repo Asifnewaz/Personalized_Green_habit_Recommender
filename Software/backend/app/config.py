@@ -24,7 +24,7 @@ class Settings:
     # Base URL of the internal R plumber service (r_service/plumber.R, port 8001).
     r_service_url: str = field(default_factory=lambda: os.getenv("HEC_R_SERVICE_URL", "http://localhost:8001"))
     r_timeout_s: float = float(os.getenv("HEC_R_TIMEOUT_S", "1.5"))
-    # "memory", a postgresql:// URL, or a path to a JSON file used as a file-based store.
+    # "memory", a mysql:// URL, or a path to a JSON file used as a file-based store.
     # HEC_DATABASE_URL wins over HEC_STORE.
     store: str = field(default_factory=lambda: os.getenv("HEC_DATABASE_URL") or os.getenv("HEC_STORE", "memory"))
     # Shared secret for the internal job endpoints (scheduler only).

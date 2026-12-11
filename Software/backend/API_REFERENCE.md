@@ -7,6 +7,21 @@
 
 All examples below were produced by the real code with a test R service, so field names and shapes are exact. Long IDs and tokens are shortened with `…`.
 
+## How to run
+
+Start MySQL in the XAMPP control panel and create the `hec` database first (see [`README.md`](README.md#run)).
+
+```bash
+cd /Applications/XAMPP/xamppfiles/htdocs/Personalized_Green_habit_Recommender
+git checkout dev_mazba
+cd Software/backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+HEC_DATABASE_URL=mysql://root@127.0.0.1:3306/hec HEC_JWT_SECRET=dev-secret-change-me-0123456789abcdef HEC_INTERNAL_TOKEN=dev-job-token uvicorn app.main:app --reload
+```
+
+Then open http://localhost:8000/docs
+
 ---
 
 ## Contents
@@ -539,7 +554,7 @@ Overview:
 R (branch `Feature/Sprint3-R-Analytics-Engine`, `r_service/plumber.R`, port 8001) does **all** data analysis. The API never fits or scores a model; it sends data to R, stores what R returns, and serves it.
 
 ```
-iOS app ──▶ FastAPI /v1 ──▶ Repository (memory / JSON file; PostgreSQL later)
+iOS app ──▶ FastAPI /v1 ──▶ Repository (MySQL; memory / JSON file for tests)
                  │
                  ├─ sync, only on PUT /me/profile ──▶ R POST /recommendations
                  └─ scheduled jobs ──────────────────▶ R POST /jobs/nightly, GET /green-hours, POST /habit-trends
@@ -599,7 +614,7 @@ The same jobs can be run from the command line: `python -m app.jobs grid` or `py
 
 ## 8. Storage
 
-Data is stored in **PostgreSQL** when `HEC_DATABASE_URL` is set (schema: [`DATABASE.md`](DATABASE.md)). Without it the
+Data is stored in **MySQL** (XAMPP MariaDB) when `HEC_DATABASE_URL` is set (schema: [`DATABASE.md`](DATABASE.md)). Without it the
 API falls back to an in-memory store (lost on restart) or, with `HEC_STORE=/path/store.json`, a JSON file. All three
 implement the same `Repository` interface, so the API behaves the same with each. Request metrics are kept in memory only.
 

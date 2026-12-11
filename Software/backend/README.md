@@ -11,14 +11,14 @@ Implements the public REST API in [`API_REQUIREMENTS.md`](API_REQUIREMENTS.md) (
 Go", and leaves the choice open (its section 6, question 1). The team already knows Python, and the R contract tests
 in section 6 are planned in `pytest`. To keep the footprint low, run **one** Uvicorn worker, as that document asks.
 
-## Storage: PostgreSQL
+## Storage: MySQL (XAMPP MariaDB)
 
 All storage goes through the `Repository` interface in `app/repository.py`. The store is chosen by
 `HEC_DATABASE_URL` (or `HEC_STORE`):
 
 | Implementation | Use | Select with |
 |---|---|---|
-| `PostgresRepository` | **the real database** | `HEC_DATABASE_URL=postgresql://localhost:5432/hec` |
+| `MySQLRepository` | **the real database** (MySQL 8 or MariaDB 10.4+, e.g. XAMPP) | `HEC_DATABASE_URL=mysql://root@127.0.0.1:3306/hec` |
 | `InMemoryRepository` | quick local runs, default for tests | nothing set (`HEC_STORE=memory`) |
 | `JsonFileRepository` | demo without a database server | `HEC_STORE=/path/to/store.json` |
 
@@ -61,14 +61,17 @@ interim value. CO₂ per check-in is R's per-user `est_co2_kg_year` divided by t
 
 ## Run
 
-PostgreSQL 17 (Homebrew), once per machine:
+MySQL from XAMPP, once per machine:
+
+1. Open the XAMPP control panel (`/Applications/XAMPP/manager-osx.app`), tab **Manage Servers**, start **MySQL Database**.
+2. Create the databases (XAMPP's `root` user has no password by default):
 
 ```bash
-brew install postgresql@17
-brew services start postgresql@17
-/opt/homebrew/opt/postgresql@17/bin/createdb hec
-/opt/homebrew/opt/postgresql@17/bin/createdb hec_test
+/Applications/XAMPP/xamppfiles/bin/mysql -u root -e "CREATE DATABASE hec CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE DATABASE hec_test CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
 ```
+
+You can also create them in phpMyAdmin (<http://localhost/phpmyadmin>) with collation `utf8mb4_unicode_ci`.
+If your `root` user has a password, put it in the URL: `mysql://root:PASSWORD@127.0.0.1:3306/hec`.
 
 The API:
 
@@ -76,11 +79,11 @@ The API:
 cd Software/backend
 python3 -m venv .venv && . .venv/bin/activate
 pip install -r requirements-dev.txt
-export HEC_DATABASE_URL=postgresql://localhost:5432/hec
+export HEC_DATABASE_URL=mysql://root@127.0.0.1:3306/hec
 HEC_JWT_SECRET=change-me HEC_INTERNAL_TOKEN=change-me uvicorn app.main:app --reload
 ```
 
-Look at the data with `/opt/homebrew/opt/postgresql@17/bin/psql hec` (for example `\dt`, `SELECT * FROM users;`).
+Look at the data in phpMyAdmin, or with `/Applications/XAMPP/xamppfiles/bin/mysql -u root hec` (for example `SHOW TABLES;`, `SELECT * FROM users;`).
 
 OpenAPI: <http://localhost:8000/docs>. Environment variables: `HEC_JWT_SECRET`, `HEC_R_SERVICE_URL`
 (default `http://localhost:8001`), `HEC_R_TIMEOUT_S`, `HEC_DATABASE_URL`, `HEC_STORE`, `HEC_INTERNAL_TOKEN`, `HEC_MIN_APP_VERSION`,
@@ -90,11 +93,11 @@ OpenAPI: <http://localhost:8000/docs>. Environment variables: `HEC_JWT_SECRET`, 
 
 ```bash
 pytest                                                          # in-memory store
-HEC_TEST_DATABASE_URL=postgresql://localhost:5432/hec_test pytest   # whole suite against PostgreSQL
+HEC_TEST_DATABASE_URL=mysql://root@127.0.0.1:3306/hec_test pytest   # whole suite against MySQL
 ```
 
-With `HEC_TEST_DATABASE_URL` set, every API test runs against PostgreSQL (tables are emptied before each test;
-use a separate test database), plus the checks in `tests/test_postgres.py`. The tests use a fake R service that returns payloads in the same shape as `plumber.R`. A contract test against a
+With `HEC_TEST_DATABASE_URL` set, every API test runs against MySQL (tables are emptied before each test;
+use a separate test database), plus the checks in `tests/test_mysql.py`. The tests use a fake R service that returns payloads in the same shape as `plumber.R`. A contract test against a
 running R container (section 6) is still to do.
 
 ## Not done yet
