@@ -12,7 +12,7 @@ All examples below were produced by the real code with a test R service, so fiel
 Start MySQL in the XAMPP control panel, import `database_backup/hec_backup.sql`, and put the credentials in `config.ini` first (see [`README.md`](README.md#run)).
 
 ```bash
-cd /Applications/XAMPP/xamppfiles/htdocs/Personalized_Green_habit_Recommender
+cd your folder path
 git checkout dev_mazba
 cd Software/backend
 python3 -m venv .venv && source .venv/bin/activate
