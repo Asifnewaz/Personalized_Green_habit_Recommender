@@ -1,0 +1,72 @@
+services:
+  # 1. Relational Database (MySQL 8)
+  db:
+    image: mysql:8.0
+    container_name: hec-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-home_energy_coach}
+      MYSQL_USER: ${MYSQL_USER:-hec_user}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hec_pass}
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - hec-net
+
+  # 2. R Analytics Microservice (Plumber REST API on port 8001)
+  r-analytics:
+    build:
+      context: ./r_service
+      dockerfile: Dockerfile
+    container_name: hec-r-analytics
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    volumes:
+      - r_outputs:/app/r_service/outputs
+      - r_models:/app/r_service/models
+    healthcheck:
+      test: ["CMD", "Rscript", "-e", "stopifnot(httr2::resp_status(httr2::req_perform(httr2::request('http://127.0.0.1:8001/health'))) == 200)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - hec-net
+
+  # 3. Python FastAPI Public Gateway (Uncomment once Software/backend/Dockerfile is added)
+  # backend:
+  #   build:
+  #     context: ./Software/backend
+  #     dockerfile: Dockerfile
+  #   container_name: hec-fastapi-backend
+  #   restart: unless-stopped
+  #   depends_on:
+  #     db:
+  #       condition: service_healthy
+  #     r-analytics:
+  #       condition: service_healthy
+  #   environment:
+  #     DATABASE_URL: mysql+pymysql://${MYSQL_USER:-hec_user}:${MYSQL_PASSWORD:-hec_pass}@db:3306/${MYSQL_DATABASE:-home_energy_coach}
+  #     R_SERVICE_URL: http://r-analytics:8001
+  #   ports:
+  #     - "8000:8000"
+  #   networks:
+  #     - hec-net
+
+volumes:
+  mysql_data:
+  r_outputs:
+  r_models:
+
+networks:
+  hec-net:
+    driver: bridge
