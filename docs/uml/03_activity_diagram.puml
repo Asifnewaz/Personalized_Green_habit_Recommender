@@ -1,0 +1,36 @@
+@startuml
+skinparam shadowing false
+
+|Student (SwiftUI App)|
+start
+:Complete Onboarding Form\n(Flat Type, Heating, Appliances, Schedule);
+
+|FastAPI Backend|
+:Validate Payload (Pydantic);
+:Persist User Profile in PostgreSQL;
+
+|Nightly Batch Scheduler (02:00 CET)|
+:Trigger Nightly Analytics Job;
+
+|R Analytics Microservice|
+:Plumber receives POST /jobs/nightly;
+:Fetch 10 SMARD Sources & Apply UBA Weights (httr2);
+:Run MSTL + 4-Week Rolling Back-Test\n(STL+ETS vs Harmonic ARIMA vs SNAIVE);
+:Forecast Next 24h & Pick 3 Non-Overlapping 3h Windows;
+if (>= 30 survey responses available?) then (yes)
+  :Refit Binomial GLM Relevance Model (stats::glm);
+else (no)
+  :Keep Hand-Set Weight Fallback;
+endif
+:Persist Forecast, Metrics & Model Snapshot;
+
+|Student (SwiftUI App)|
+:Open App & View Green Hours + Top-5 Habit Cards;
+:Commit to Habit & Complete Action;
+:Submit Daily Check-In;
+
+|FastAPI Backend|
+:Store Check-In & Update Streak;
+:Query POST /habit-trends for Adherence State\n(forming / stable / at_risk);
+stop
+@enduml

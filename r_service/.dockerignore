@@ -1,0 +1,11 @@
+# Exclude local runtime outputs, trained models, tests, and R artifacts from build context
+# (r_service/data/habits_catalogue.csv is kept as static reference data)
+outputs/
+models/
+tests/
+data/smard_uba_hourly.csv
+.Rhistory
+.RData
+.Rproj.user/
+*.rds
+*.log
