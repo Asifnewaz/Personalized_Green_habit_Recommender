@@ -1,0 +1,63 @@
+@startuml use_case
+left to right direction
+title Use case diagram – Home Energy Coach
+actor "Student / renter" as Student
+actor "WG member" as Member
+actor "Scheduler «timer»" as Scheduler
+actor "SMARD\n«external system»" as SMARD
+actor "R analytics batch\n«system»" as R
+Member --|> Student
+rectangle "Home Energy Coach (iOS app + backend)" {
+  usecase "Create account" as UC1
+  usecase "Join WG with invite code" as UC2
+  usecase "Log in" as UC3
+  usecase "Log in with Face ID" as UC3b
+  usecase "Complete home questionnaire (O1–O6)" as UC4
+  usecase "Get personalised plan" as UC5
+  usecase "View dashboard" as UC6
+  usecase "View Green Hours forecast" as UC7
+  usecase "Start or dismiss a habit" as UC8
+  usecase "See why a habit is recommended" as UC9
+  usecase "Check in a habit" as UC10
+  usecase "Receive green-hour reminder" as UC11
+  usecase "Tick off quick wins" as UC12
+  usecase "View impact" as UC13
+  usecase "Manage privacy & data" as UC14
+  usecase "Export my data" as UC14a
+  usecase "Delete my account" as UC14b
+  usecase "View app's own green-software footprint" as UC15
+  usecase "Create WG / rotate invite code" as UC16
+  usecase "Sign WG agreement" as UC17
+  usecase "Follow WG challenge" as UC18
+  usecase "Ingest SMARD grid data" as UC19
+  usecase "Forecast tomorrow's grid CO₂" as UC20
+  usecase "Run nightly analysis" as UC21
+}
+Student -- UC1
+Student -- UC3
+Student -- UC4
+Student -- UC6
+Student -- UC7
+Student -- UC8
+Student -- UC10
+Student -- UC11
+Student -- UC12
+Student -- UC13
+Student -- UC14
+Student -- UC15
+Member -- UC16
+Member -- UC17
+Member -- UC18
+UC2 .> UC1 : <<extend>>
+UC3b .> UC3 : <<extend>>
+UC4 .> UC5 : <<include>>
+UC9 .> UC8 : <<extend>>
+UC14a .> UC14 : <<extend>>
+UC14b .> UC14 : <<extend>>
+UC19 .> UC20 : <<include>>
+UC19 -- Scheduler
+UC21 -- Scheduler
+UC19 -- SMARD
+UC20 -- R
+UC21 -- R
+@enduml

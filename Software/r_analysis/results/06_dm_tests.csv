@@ -1,0 +1,9 @@
+final,compared_with,mae_final,mae_other,DM_statistic,p_value,final_better_on_days
+reg_arima_cal,baseline_latest,28.8,86.5,-22.32,1.9799999999999998e-70,95%
+reg_arima_cal,baseline_mean28,28.8,89.2,-23.6,1.18e-75,95%
+reg_arima_cal,arima_fourier,28.8,94.6,-26.41,6.369999999999998e-87,96%
+reg_arima_cal,mstl_ets,28.8,86.6,-20.53,4.469999999999999e-63,92%
+reg_arima_cal,mstl_arima,28.8,78.1,-20.79,3.7199999999999994e-64,93%
+reg_arima_cal,reg_lm,28.8,30.2,-1.37,0.0855,55%
+reg_arima_cal,reg_arima_fourier,28.8,29.7,-2.21,0.0139,58%
+reg_arima_cal,reg_arima,28.8,29.7,-3.81,8.15e-5,58%

@@ -1,0 +1,6 @@
+method,MAE,RMSE,MAPE,window_exact,window_pm1,winter_saving,saving_captured
+mstl_arima,78.1,103.2,31.1,41.9,76.7,60.8,87.1
+baseline_latest,86.5,116.3,33.1,35.6,68.2,42,78.3
+mstl_ets,86.6,113.7,34.9,40.5,74,57.9,85.6
+baseline_mean28,89.2,111.7,38.3,43.3,78.6,57.4,86.2
+arima_fourier,94.6,119,37.6,29,67.4,33,78.8

@@ -1,0 +1,173 @@
+\documentclass[10pt,twocolumn,letterpaper]{article}
+% Layout reproduces the IEEEtran conference template (US Letter) used by the original proposal
+\usepackage[letterpaper,textwidth=7.15in,textheight=9.25in,top=0.75in,columnsep=0.17in,hcentering,nohead,nofoot]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage{courier}
+\usepackage{textcomp}
+\usepackage{booktabs,tabularx,array}
+\usepackage{titlesec}
+\usepackage{indentfirst}
+\usepackage[font=footnotesize,labelsep=period]{caption}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+\usepackage{stfloats}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+\usepackage{cite}
+ 
+\pagestyle{empty}
+\raggedbottom
+\setlength{\parindent}{1em}
+\setlength{\parskip}{0pt}
+\renewcommand{\dbltopfraction}{0.9}
+\setcounter{dbltopnumber}{3}
+\renewcommand{\textfraction}{0.05}
+ 
+\newcommand{\cotwo}{CO\textsubscript{2}}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+ 
+% IEEE section style
+\renewcommand\thesection{\Roman{section}}
+\renewcommand\thesubsection{\Alph{subsection}}
+\titleformat{\section}{\centering\normalsize\scshape}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\normalsize\itshape}{\thesubsection.}{0.5em}{}
+\titlespacing*{\section}{0pt}{1.6ex plus 0.5ex}{0.8ex}
+\titlespacing*{\subsection}{0pt}{1.2ex plus 0.3ex}{0.5ex}
+ 
+% IEEE captions: "TABLE I" over a small-caps title; "Fig. 1." for figures
+\renewcommand\thetable{\Roman{table}}
+\DeclareCaptionLabelFormat{ieeetab}{\MakeUppercase{#1}~#2}
+\captionsetup[table]{labelformat=ieeetab,labelsep=newline,justification=centering,font={footnotesize},textfont=sc,skip=4pt}
+\captionsetup[figure]{name=Fig.,labelsep=period,justification=justified,singlelinecheck=false,font=footnotesize}
+ 
+% IEEE reference list heading
+\makeatletter
+\renewenvironment{thebibliography}[1]
+ {\section*{\centering\normalsize\scshape References}%
+  \footnotesize
+  \list{\@biblabel{\@arabic\c@enumiv}}%
+   {\settowidth\labelwidth{\@biblabel{#1}}\leftmargin\labelwidth\advance\leftmargin\labelsep
+    \itemsep 0pt\parsep 0pt\usecounter{enumiv}\let\p@enumiv\@empty\renewcommand\theenumiv{\@arabic\c@enumiv}}%
+  \sloppy\clubpenalty4000\widowpenalty4000\sfcode`\.\@m}
+ {\endlist}
+\makeatother
+ 
+\begin{document}
+\twocolumn[{%
+\begin{center}
+{\fontsize{24}{28}\selectfont Project Proposal: Home Energy Coach\par}
+\vspace{11pt}
+{\fontsize{12}{14}\selectfont A Personalized Green Habit Recommender for Students and Renters in Shared Flats\par}
+\vspace{14pt}
+{\fontsize{11}{13}\selectfont
+Muhammad Saad Zafar\textsuperscript{1541717}, Asif Newaz\textsuperscript{1446896}, Mazba Uddin\textsuperscript{1445693},\\
+Madhusudan Ambulkar\textsuperscript{1572416}, Nazmul Alam\textsuperscript{1471706}, Md.\ Rabiul Hasan Tanvir\textsuperscript{1444348}\par}
+\vspace{1pt}
+{\normalsize
+Frankfurt University of Applied Sciences\\
+High Integrity Systems, Winter Semester 2026/27\\
+Supervisor: Prof.\ Dr.\ Christina Andersson\\
+Revised version, 16 November 2026\par}
+\end{center}
+\vspace{14pt}
+}]
+ 
+{\fontsize{9}{10.5}\selectfont\bfseries\noindent\textit{Abstract}---This proposal describes the plan for \emph{Home Energy Coach}, the team's Personalized Green Habit Recommender for the High Integrity Systems Project at Frankfurt University of Applied Sciences (WS 2026/27). The app is aimed at students and renters in shared flats (WGs). They cannot change their building's insulation or heating system, but they can change their daily habits. Users fill in a short energy profile, get a ranked list of habits that suit their flat and schedule, commit to one small goal at a time and are reminded when it is time to act. The main feature is the \emph{Green Hours planner}. It uses live generation data for the German electricity market from the Bundesnetzagentur's SMARD platform to tell each user the lowest-\cotwo{} hours for laundry, the dishwasher and charging, limited to the hours they are actually at home. The native iOS app (SwiftUI) talks to a FastAPI back-end, which handles the application logic and passes all data analysis to an R analytics service exposed through the \texttt{plumber} package. That analysis covers the hourly \cotwo{} forecast, recommendation ranking, association-rule mining, user clustering and the evaluation of nudges. User data is stored in PostgreSQL, and the server side runs in Docker containers. Following the course's green software requirement, the team measures the app's own energy and resource use from the first prototype onwards, reduces it in every sprint and shows the results in the app. The project runs as five Scrum sprints with rotating Scrum Master and Product Owner roles, and all progress is tracked in Jira.\par}
+ 
+\section{Introduction}
+Students and renters in shared flats (WGs) cannot insulate their building or replace its heating, but they can change their daily habits, including \emph{when} their appliances run. The \cotwo{} intensity of German electricity changes strongly within a day as wind and solar output rises and falls, and the Bundesnetzagentur publishes the underlying data free of charge on SMARD \cite{smard}. Home Energy Coach turns this data and a short user profile into small, personal habits, and uses timely reminders, one-tap check-ins and immediate feedback to make them stick \cite{fogg,lally}.
+ 
+\section{Objectives: What the App Will Do}
+Table~\ref{tab:obj} lists what the finished app will be able to do. Each objective has a target that is measured at the final delivery on 25 January 2027.
+ 
+\begin{table*}[t]
+\caption{Objectives of Home Energy Coach}\label{tab:obj}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{0.45cm}>{\raggedright\arraybackslash}p{2.1cm}L>{\raggedright\arraybackslash}p{5.2cm}@{}}
+\toprule
+\# & Objective & What the app does & Measurable target \\
+\midrule
+O1 & Personal habit plan & After an onboarding quiz of 12 questions (flat size, flatmates, heating and hot-water type, appliances, weekly at-home hours), the user gets a top-5 list of habits that are possible in their flat. Each habit shows its saving in kWh, kg \cotwo{} and euro and a one-sentence ``why this'' reason. & 0 infeasible habits recommended for 200 synthetic test profiles; Precision@5 higher than a popularity baseline in 5-fold cross-validation \\
+O2 & Green Hours planner & By 06:00 every day, the app shows today's and tomorrow's hourly \cotwo{} curve of the German grid and the user's three greenest at-home slots for each of laundry, dishwasher and charging, with a reminder 30 minutes before each slot. & Forecast greenest 3-hour window overlaps the actual greenest window on at least 70\,\% of days in a 4-week back-test \\
+O3 & Habit loop & The user commits to one habit at a time (``on Saturday at 12:00 I start the laundry''), confirms it with one tap and sees the \cotwo{} saved and the streak at once. After 7 on-time check-ins in a row, the reminders stop and the next habit is proposed. & At least 2 of 3 pilot users keep a habit with a check-in rate of at least 70\,\% over two weeks \\
+O4 & Progress overview & A dashboard shows estimated monthly kWh, \cotwo{} and euro per end use (heating, hot water, appliances), weekly trends, optional meter readings and a checklist of one-off actions such as LED bulbs or a green tariff. & Every figure shown is traceable to a documented source (SMARD, UBA, Stromspiegel) \\
+O5 & Shared flat & Flatmates join a WG group with an invite code, agree on shared goals and compete with other flats. Only the flat's total score is shown, never who did what. & A group of 6 members passes the end-to-end test from invitation to challenge result \\
+O6 & Privacy and usability & Users see what data is stored, export or delete it, and mute reminders per habit. & Mean System Usability Scale score of at least 68 in the pilot \cite{sus}; export and deletion pass end-to-end tests \\
+O7 & Green app & The app measures its own energy and data use and shows it on the screen ``How green is this app?''. & Median server CPU time and data per user session at least 30\,\% below the Sprint~4 baseline; ``Low'' energy impact in Xcode \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+ 
+The app has eleven screens beyond login and basic data entry: onboarding quiz, dashboard, recommendation feed, commitment and check-in, Green Hours planner, habit library (22 habits), one-time checklist, WG challenge, trends, privacy centre and ``How green is this app?''. The course requirements are covered as follows: all analysis runs in R (Section~\ref{sec:r}), eleven interfaces are planned where eight are required, the app's own footprint is objective O7, and Scrum with rotating roles is tracked in Jira (Section~\ref{sec:plan}).
+ 
+\textit{Out of scope:} Android and web clients, control of smart plugs or thermostats, automatic smart-meter integration, electricity grids outside Germany, and a public App Store release (the pilot uses TestFlight).
+ 
+\section{What R and plumber Are Used For}\label{sec:r}
+All data analysis runs in R \cite{rcore}. The \code{plumber} package \cite{plumber} is only the interface: it makes the R functions callable over HTTP by the FastAPI back-end, and the iOS app never calls R directly. R performs the six tasks in Table~\ref{tab:r}. Three of them are machine-learning or data-mining models (P3, P4, P5); the Green Hours forecast (P2) is a calculation and needs no trained model. Until real users exist, the models are trained on synthetic users built from Stromspiegel consumption data \cite{stromspiegel}, UBA end-use shares \cite{uba_hh} and REFIT appliance run times \cite{refit}, together with a student survey in Sprint~2; pilot data replace them in Sprint~5.
+ 
+\begin{table*}[t]
+\caption{Tasks of the R Service}\label{tab:r}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{0.5cm}>{\raggedright\arraybackslash}p{2.5cm}L>{\raggedright\arraybackslash}p{2.0cm}@{}}
+\toprule
+\# & Task & Method (R packages) & Runs \\
+\midrule
+P1 & Load grid data & Download the actual generation per source and the day-ahead forecast from SMARD; convert quarter-hours to hours in Europe/Berlin time and fill short gaps (\code{httr2}, \code{dplyr}, \code{lubridate}) & Nightly \\
+P2 & Green Hours forecast & SMARD's day-ahead forecast gives total, wind and solar generation. The remaining ``other'' generation is multiplied by its emission factor, estimated from the actual mix of the last 7 days and the UBA factors per source \cite{uba_ef}. The resulting g \cotwo/kWh per hour is matched to the user's at-home hours. & Nightly; after a schedule change \\
+P3 & Habit ranking & Filter by the flat's equipment and score by \cotwo{} saving, ease and schedule fit; once check-in data exist, item-based collaborative filtering adds habits that similar users kept (\code{recommenderlab}) & Nightly; after onboarding \\
+P4 & Habit stacking & Apriori rules ``users who keep habit A also keep habit B'' decide the next habit to propose (\code{arules}) & Weekly \\
+P5 & User personas & k-means clustering of at-home hours and check-in behaviour sets default reminder times for new users (\code{stats}, \code{cluster}) & Weekly \\
+P6 & Evaluation & Precision@5 (O1), back-test of P2 (O2), paired test of check-in rates before and after reminders stop (O3) (\code{recommenderlab}, \code{stats}) & Every sprint \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+ 
+\section{Architecture}
+The native iOS app (SwiftUI) keeps the profile, check-ins and the latest forecast in a local database (SwiftData), so it works offline and schedules the Green Hours reminders on the phone. It talks over REST to a FastAPI back-end, which stores the data shared between users (accounts, WG groups, model results) in PostgreSQL and calls the R service (Fig.~\ref{fig:arch}). To keep the app's own footprint low, R runs as nightly or weekly batches instead of per request, and the back-end serves the stored results. The footprint is measured from Sprint~4 with the Xcode Energy Gauge, Docker statistics and the R packages \code{bench} and \code{profvis}, and measured again in every sprint.
+ 
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[font=\footnotesize,
+  box/.style={draw,align=center,minimum width=4.1cm,minimum height=1.45cm,inner sep=3pt},
+  db/.style={draw,cylinder,shape border rotate=90,aspect=0.2,align=center,minimum width=3.3cm,minimum height=1.75cm},
+  arr/.style={{Latex[length=2mm]}-{Latex[length=2mm]}},
+  one/.style={-{Latex[length=2mm]}},
+  lab/.style={font=\scriptsize,fill=white,inner sep=1.5pt}]
+\node[box] (app) {\textbf{\small iOS app}\\SwiftUI\\{\scriptsize local SwiftData store}};
+\node[box,right=1.9cm of app] (api) {\textbf{\small Back-end}\\FastAPI\\{\scriptsize scheduler}};
+\node[db,right=1.9cm of api] (pg) {\textbf{\small PostgreSQL}\\{\scriptsize shared data, results}};
+\node[box,below=1.2cm of api] (r) {\textbf{\small R service}\\\texttt{plumber}\\{\scriptsize tasks P1--P6}};
+\node[box,below=1.2cm of app] (smard) {\textbf{\small SMARD}\\{\scriptsize grid data}};
+\draw[arr] (app) -- node[lab,above]{REST / JSON} (api);
+\draw[arr] (api) -- node[lab,above]{SQL} (pg);
+\draw[arr] (api) -- node[lab,right]{HTTP} (r);
+\draw[one] (smard) -- node[lab,above]{nightly download} (r);
+\draw[arr] (r) -| node[lab,above,pos=0.3]{read data, write results} (pg);
+\end{tikzpicture}
+\caption{Architecture. All server components run in Docker containers; GitHub Actions runs the tests on every pull request.}\label{fig:arch}
+\end{figure*}
+ 
+\section{Project Plan}\label{sec:plan}
+The project runs as five Scrum sprints \cite{scrum}, tracked in Jira (project \code{HEC}). Sprint~5 is split into 5a and 5b so that each of the six members is Scrum Master once and Product Owner once (Table~\ref{tab:plan}).
+ 
+\begin{table*}[t]
+\caption{Sprints and Scrum Roles}\label{tab:plan}
+\footnotesize
+\begin{tabularx}{\textwidth}{@{}p{0.4cm}p{2.0cm}L p{2.4cm}p{2.4cm}@{}}
+\toprule
+\# & Dates & Main results & Scrum Master & Product Owner \\
+\midrule
+1 & 26 Oct -- 6 Nov & Personas, user stories, Jira board, team contract, first SMARD data & M.\ Uddin & A.\ Newaz \\
+2 & 9 -- 20 Nov & Revised proposal, Figma wireframes, architecture, UML diagrams, student survey & M.\ Ambulkar & M.\ S.\ Zafar \\
+3 & 23 Nov -- 4 Dec & Back-end, database, R tasks P1--P2, first screens & M.\ R.\ H.\ Tanvir & N.\ Alam \\
+4 & 7 -- 18 Dec & R tasks P3--P5, all eleven screens, green baseline for O7 & N.\ Alam & M.\ Ambulkar \\
+5a & 4 -- 14 Jan & Two-week pilot with the team, optimisation & M.\ S.\ Zafar & M.\ Uddin \\
+5b & 15 -- 25 Jan & Evaluation of O1--O7, final report and delivery & A.\ Newaz & M.\ R.\ H.\ Tanvir \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+ 
+\end{document}
+ 

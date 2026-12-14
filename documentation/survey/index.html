@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Home Energy Coach – Habit Survey</title>
+<style>
+  :root {
+    --bg: #f6f7f4; --card: #ffffff; --ink: #1d2420; --muted: #5d6b63;
+    --line: #dfe4df; --accent: #2f7d4f; --accent-soft: #e5f2ea; --error: #b3261e;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  main { max-width: 720px; margin: 0 auto; padding: 24px 16px 64px; }
+  header h1 { font-size: 1.6rem; line-height: 1.25; margin: 8px 0 4px; }
+  header p { color: var(--muted); margin: 0 0 4px; }
+  .tag { display: inline-block; font-size: .8rem; font-weight: 600; color: var(--accent);
+         background: var(--accent-soft); border-radius: 999px; padding: 2px 10px; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+                 padding: 20px; margin-top: 16px; }
+  section.card > h2 { font-size: 1.1rem; margin: 0 0 4px; }
+  section.card > p.hint { color: var(--muted); margin: 0 0 12px; font-size: .95rem; }
+  fieldset { border: 0; margin: 0 0 18px; padding: 0; }
+  fieldset:last-child { margin-bottom: 0; }
+  legend, .q { font-weight: 600; margin-bottom: 8px; padding: 0; }
+  .opt-row { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { position: relative; }
+  .chip input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .chip span { display: block; border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px;
+               background: #fff; font-size: .95rem; user-select: none; }
+  .chip span small { display: block; color: var(--muted); font-size: .8rem; }
+  .chip input:checked + span { border-color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .num { display: flex; align-items: center; gap: 10px; }
+  .num input { width: 84px; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 10px; }
+  .grid { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  .grid th, .grid td { text-align: center; padding: 6px 4px; border-bottom: 1px solid var(--line); }
+  .grid th:first-child, .grid td:first-child { text-align: left; }
+  .grid input { width: 20px; height: 20px; accent-color: var(--accent); }
+  .habit { border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 12px; }
+  .habit h3 { font-size: 1rem; margin: 0 0 2px; }
+  .habit .code { color: var(--muted); font-size: .8rem; font-weight: 600; }
+  .habit p { color: var(--muted); font-size: .9rem; margin: 2px 0 10px; }
+  .scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+  .scale .chip span { text-align: center; padding: 8px 4px; }
+  .extra { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .extra .chip span { text-align: center; font-size: .85rem; }
+  .scale-legend { display: flex; justify-content: space-between; color: var(--muted); font-size: .8rem; margin-top: 4px; }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin: 8px 0; }
+  .check input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent); flex: none; }
+  .invalid { outline: 2px solid var(--error); outline-offset: 4px; border-radius: 10px; }
+  .error-box { display: none; border: 1px solid var(--error); color: var(--error); background: #fdecea;
+               border-radius: 10px; padding: 10px 12px; margin-top: 16px; }
+  button { font: inherit; font-weight: 600; border: 0; border-radius: 12px; padding: 14px 20px;
+           background: var(--accent); color: #fff; cursor: pointer; width: 100%; margin-top: 20px; }
+  button:disabled { opacity: .6; cursor: default; }
+  .hidden { display: none !important; }
+  .honey { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+  .done { text-align: center; }
+  .done h2 { font-size: 1.4rem; }
+  footer { color: var(--muted); font-size: .8rem; text-align: center; margin-top: 28px; }
+  @media (max-width: 480px) { .extra { grid-template-columns: 1fr; } .grid { font-size: .8rem; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="tag">Student project · ~5 minutes · anonymous</span>
+    <h1>Which energy habits would work for you?</h1>
+    <p>We are building <strong>Home Energy Coach</strong>, an app that suggests small energy-saving habits for students and renters in shared flats (WGs). Your answers teach the app which habits are realistic for which kind of flat.</p>
+  </header>
+
+  <form id="survey" novalidate>
+    <!-- 0 · Consent -->
+    <section class="card" id="sec-consent">
+      <h2>Before you start</h2>
+      <p class="hint">This survey is part of the High Integrity Systems project at Frankfurt University of Applied Sciences (winter semester 2026/27, Prof. Dr. Christina Andersson). It asks no name, e-mail or address. Your answers are stored with a random ID, used only to train and evaluate the recommender in this course project, and deleted <span id="cfg-deletion"></span>. Contact: <span id="cfg-contact"></span>.</p>
+      <label class="check"><input type="checkbox" name="consent_age" value="yes"><span>I am 18 years or older.</span></label>
+      <label class="check"><input type="checkbox" name="consent_use" value="yes"><span>I agree that my anonymous answers are used for this course project as described above.</span></label>
+    </section>
+
+    <!-- 1 · Home -->
+    <section class="card">
+      <h2>1 · Your home</h2>
+      <fieldset data-required="living">
+        <legend>How do you live?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="living" value="wg"><span>Shared flat (WG)</span></label>
+          <label class="chip"><input type="radio" name="living" value="dorm"><span>Student residence</span></label>
+          <label class="chip"><input type="radio" name="living" value="alone"><span>Alone</span></label>
+          <label class="chip"><input type="radio" name="living" value="partner_family"><span>With partner / family</span></label>
+          <label class="chip"><input type="radio" name="living" value="other"><span>Other</span></label>
+        </div>
+      </fieldset>
+      <fieldset data-required="occupation">
+        <legend>What do you do?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="occupation" value="student"><span>Student</span></label>
+          <label class="chip"><input type="radio" name="occupation" value="working"><span>Working</span></label>
+          <label class="chip"><input type="radio" name="occupation" value="both"><span>Both</span></label>
+          <label class="chip"><input type="radio" name="occupation" value="other"><span>Other</span></label>
+        </div>
+      </fieldset>
+      <fieldset data-required="household_size">
+        <legend>How many people live in your flat, including you?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="household_size" value="1"><span>1</span></label>
+          <label class="chip"><input type="radio" name="household_size" value="2"><span>2</span></label>
+          <label class="chip"><input type="radio" name="household_size" value="3"><span>3</span></label>
+          <label class="chip"><input type="radio" name="household_size" value="4"><span>4</span></label>
+          <label class="chip"><input type="radio" name="household_size" value="5"><span>5</span></label>
+          <label class="chip"><input type="radio" name="household_size" value="6"><span>6+</span></label>
+        </div>
+      </fieldset>
+      <fieldset data-required="flat_size">
+        <legend>How big is the flat?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="flat_size" value="under50"><span>&lt; 50 m²</span></label>
+          <label class="chip"><input type="radio" name="flat_size" value="50_80"><span>50–80 m²</span></label>
+          <label class="chip"><input type="radio" name="flat_size" value="80_110"><span>80–110 m²</span></label>
+          <label class="chip"><input type="radio" name="flat_size" value="over110"><span>&gt; 110 m²</span></label>
+          <label class="chip"><input type="radio" name="flat_size" value="not_sure"><span>Not sure</span></label>
+        </div>
+      </fieldset>
+      <fieldset data-required="bill">
+        <legend>How is electricity paid?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="bill" value="shared_split"><span>One bill, split in the flat</span></label>
+          <label class="chip"><input type="radio" name="bill" value="own"><span>I pay my own bill</span></label>
+          <label class="chip"><input type="radio" name="bill" value="in_rent"><span>Included in the rent</span></label>
+          <label class="chip"><input type="radio" name="bill" value="not_sure"><span>Not sure</span></label>
+        </div>
+      </fieldset>
+    </section>
+
+    <!-- 2 · Heating and hot water -->
+    <section class="card">
+      <h2>2 · Heating and hot water</h2>
+      <fieldset data-required="heating">
+        <legend>How is the flat heated?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="heating" value="gas_central"><span>Gas central heating<small>Boiler and radiators</small></span></label>
+          <label class="chip"><input type="radio" name="heating" value="district"><span>District heating<small>Fernwärme</small></span></label>
+          <label class="chip"><input type="radio" name="heating" value="electric_heaters"><span>Electric heaters<small>Storage or plug-in</small></span></label>
+          <label class="chip"><input type="radio" name="heating" value="heat_pump"><span>Heat pump</span></label>
+          <label class="chip"><input type="radio" name="heating" value="not_sure"><span>Not sure</span></label>
+        </div>
+      </fieldset>
+      <fieldset data-required="room_thermostat">
+        <legend>Can you set the heating in your own room?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="room_thermostat" value="yes"><span>Yes, thermostat valve on my radiator</span></label>
+          <label class="chip"><input type="radio" name="room_thermostat" value="no"><span>No</span></label>
+          <label class="chip"><input type="radio" name="room_thermostat" value="not_sure"><span>Not sure</span></label>
+        </div>
+      </fieldset>
+      <fieldset data-required="hot_water">
+        <legend>How is shower water heated?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="hot_water" value="central_boiler"><span>Central boiler<small>Same system as the heating</small></span></label>
+          <label class="chip"><input type="radio" name="hot_water" value="electric_instant"><span>Electric instant heater<small>Durchlauferhitzer</small></span></label>
+          <label class="chip"><input type="radio" name="hot_water" value="electric_tank"><span>Electric tank<small>Small boiler</small></span></label>
+          <label class="chip"><input type="radio" name="hot_water" value="not_sure"><span>Not sure</span></label>
+        </div>
+      </fieldset>
+      <fieldset data-required="shower_duration">
+        <legend>How long is your usual shower?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="shower_duration" value="under5"><span>Under 5 min</span></label>
+          <label class="chip"><input type="radio" name="shower_duration" value="5_10"><span>5–10 min</span></label>
+          <label class="chip"><input type="radio" name="shower_duration" value="over10"><span>Over 10 min</span></label>
+        </div>
+      </fieldset>
+    </section>
+
+    <!-- 3 · Appliances -->
+    <section class="card">
+      <h2>3 · Appliances</h2>
+      <p class="hint">Tick what you can use in your flat.</p>
+      <fieldset>
+        <legend class="hidden">Appliances</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="checkbox" name="appl" value="washer"><span>Washing machine</span></label>
+          <label class="chip"><input type="checkbox" name="appl" value="dishwasher"><span>Dishwasher</span></label>
+          <label class="chip"><input type="checkbox" name="appl" value="dryer"><span>Tumble dryer</span></label>
+          <label class="chip"><input type="checkbox" name="appl" value="oven"><span>Oven</span></label>
+          <label class="chip"><input type="checkbox" name="appl" value="gaming_pc"><span>Gaming PC</span></label>
+          <label class="chip"><input type="checkbox" name="appl" value="e_bike_scooter"><span>E-bike / e-scooter</span></label>
+          <label class="chip"><input type="checkbox" name="appl" value="fan_heater"><span>Fan heater</span></label>
+          <label class="chip"><input type="checkbox" name="appl" value="freezer"><span>Freezer</span></label>
+        </div>
+      </fieldset>
+      <div id="washer-extra" class="hidden">
+        <fieldset>
+          <legend>Washing machine loads per week (you, roughly)</legend>
+          <div class="num"><input type="number" name="laundry_loads_week" min="0" max="14" value="2" inputmode="numeric"><span>loads</span></div>
+        </fieldset>
+        <label class="check"><input type="checkbox" name="washer_delay_timer" value="yes"><span>Our washing machine has a delay timer.</span></label>
+      </div>
+      <div id="dish-extra" class="hidden">
+        <fieldset>
+          <legend>Dishwasher runs per week (whole flat, roughly)</legend>
+          <div class="num"><input type="number" name="dishwasher_runs_week" min="0" max="14" value="3" inputmode="numeric"><span>runs</span></div>
+        </fieldset>
+      </div>
+    </section>
+
+    <!-- 4 · Your week -->
+    <section class="card">
+      <h2>4 · When are you usually at home?</h2>
+      <p class="hint">Tick every time slot in which you are usually at home and awake. The app uses this to pick green hours that fit you.</p>
+      <table class="grid" data-required-grid="home">
+        <thead><tr><th></th><th>6–10</th><th>10–14</th><th>14–18</th><th>18–22</th><th>22–6</th></tr></thead>
+        <tbody id="home-grid"></tbody>
+      </table>
+    </section>
+
+    <!-- 5 · Habit ratings -->
+    <section class="card">
+      <h2>5 · Rate the habits</h2>
+      <p class="hint">For each habit: how <strong>relevant and doable</strong> would it be for you, in your current flat? “Green hours” are the hours when Germany’s electricity comes mostly from wind and sun; the app would tell you when they are. If you already do a habit or it is impossible in your flat, pick that instead.</p>
+      <div id="habits"></div>
+    </section>
+
+    <!-- 6 · Motivation -->
+    <section class="card">
+      <h2>6 · What would motivate you? <span style="font-weight:400;color:var(--muted)">(optional)</span></h2>
+      <fieldset>
+        <legend class="hidden">Motivation</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="checkbox" name="focus" value="cutting_co2"><span>Cutting CO₂</span></label>
+          <label class="chip"><input type="checkbox" name="focus" value="saving_money"><span>Saving money</span></label>
+          <label class="chip"><input type="checkbox" name="focus" value="with_my_wg"><span>Doing it with my WG</span></label>
+          <label class="chip"><input type="checkbox" name="focus" value="seeing_progress"><span>Seeing my progress</span></label>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>Would you try an app like this?</legend>
+        <div class="opt-row">
+          <label class="chip"><input type="radio" name="would_use_app" value="yes"><span>Yes</span></label>
+          <label class="chip"><input type="radio" name="would_use_app" value="maybe"><span>Maybe</span></label>
+          <label class="chip"><input type="radio" name="would_use_app" value="no"><span>No</span></label>
+        </div>
+      </fieldset>
+    </section>
+
+    <div class="honey" aria-hidden="true"><label>Leave this empty <input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
+    <div class="error-box" id="errors" role="alert"></div>
+    <button type="submit" id="submit">Send my answers</button>
+  </form>
+
+  <section class="card done hidden" id="done">
+    <h2>Thank you!</h2>
+    <p>Your answers have been sent. You can close this page.</p>
+    <p id="done-test" class="hidden">Test mode: no submission address is set, so your answers were downloaded as a file instead.</p>
+  </section>
+
+  <footer>Home Energy Coach · Group 1 · HIS project, Frankfurt UAS · survey v1.0</footer>
+</main>
+
+<script>
+/* ---------------------------------------------------------------------------
+   CONFIG — the only part the team edits (see README.md).
+   SUBMIT_URL: the Google Apps Script web-app URL that appends rows to the sheet.
+   Leave it empty to test: answers are then downloaded as a JSON file instead.
+--------------------------------------------------------------------------- */
+const CONFIG = {
+  SUBMIT_URL: "",
+  CONTACT: "the project team (contact e-mail to be added)",
+  DELETION: "when the course project ends (by 31 March 2027)",
+  SURVEY_VERSION: "1.0"
+};
+
+const HABITS = [
+  ["H01", "Laundry in green hours", "Start the washing machine when the grid is greenest, e.g. around midday."],
+  ["H02", "Dishwasher in green hours", "Run it in green hours, or set the delay timer so it starts then."],
+  ["H03", "Charging in green hours", "Charge laptop, phone, e-bike or e-scooter when the grid is greenest."],
+  ["H05", "Thermostat 1 °C lower", "Turn your room's heating down by about one step."],
+  ["H06", "Heating down when away or at night", "Turn the heating down when you leave the flat or go to bed."],
+  ["H07", "Stoßlüften", "Open windows wide for 5 minutes instead of leaving them tilted."],
+  ["H09", "Shorter showers", "Keep showers to about 5 minutes, e.g. one song."],
+  ["H14", "Power strips off at night", "Switch off the power strip of TV, console or desk at night."],
+  ["H17", "LED bulbs", "Replace the remaining old bulbs with LEDs (one-time)."],
+  ["H18", "Timer plug or smart power strip", "Buy one so standby switches off by itself (one-time)."],
+  ["H20", "Bleed the radiators", "Let trapped air out at the start of winter (one-time)."],
+  ["H22", "WG energy agreement", "Agree with your flatmates on heating times and laundry rules (one-time)."]
+];
+const DAY_PARTS = [["morning","6–10"],["midday","10–14"],["afternoon","14–18"],["evening","18–22"],["night","22–6"]];
+const DAY_TYPES = [["weekday","Weekdays"],["weekend","Weekend"]];
+
+const startedAt = Date.now();
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+/* fill config text (textContent only) */
+$("#cfg-contact").textContent = CONFIG.CONTACT;
+$("#cfg-deletion").textContent = CONFIG.DELETION;
+
+/* home-slot grid */
+const grid = $("#home-grid");
+for (const [type, typeLabel] of DAY_TYPES) {
+  const tr = document.createElement("tr");
+  const th = document.createElement("td"); th.textContent = typeLabel; tr.appendChild(th);
+  for (const [part] of DAY_PARTS) {
+    const td = document.createElement("td");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.name = "home"; cb.value = `${type}_${part}`;
+    cb.setAttribute("aria-label", `${typeLabel} ${part}`);
+    td.appendChild(cb); tr.appendChild(td);
+  }
+  grid.appendChild(tr);
+}
+
+/* habit cards */
+const habitsRoot = $("#habits");
+function chip(type, name, value, text) {
+  const label = document.createElement("label"); label.className = "chip";
+  const input = document.createElement("input"); input.type = type; input.name = name; input.value = value;
+  const span = document.createElement("span"); span.textContent = text;
+  label.append(input, span); return label;
+}
+for (const [code, title, desc] of HABITS) {
+  const card = document.createElement("fieldset");
+  card.className = "habit"; card.dataset.required = `rate_${code}`;
+  const legend = document.createElement("legend"); legend.className = "hidden"; legend.textContent = title;
+  const h3 = document.createElement("h3"); h3.textContent = title + " ";
+  const c = document.createElement("span"); c.className = "code"; c.textContent = code; h3.appendChild(c);
+  const p = document.createElement("p"); p.textContent = desc;
+  const scale = document.createElement("div"); scale.className = "scale";
+  for (let v = 1; v <= 5; v++) scale.appendChild(chip("radio", `rate_${code}`, String(v), String(v)));
+  const legendRow = document.createElement("div"); legendRow.className = "scale-legend";
+  legendRow.innerHTML = "<span>1 · not for me</span><span>5 · very relevant and doable</span>";
+  const extra = document.createElement("div"); extra.className = "extra";
+  extra.appendChild(chip("radio", `rate_${code}`, "already", "I already do this"));
+  extra.appendChild(chip("radio", `rate_${code}`, "not_possible", "Not possible in my flat"));
+  card.append(legend, h3, p, scale, legendRow, extra);
+  habitsRoot.appendChild(card);
+}
+
+/* conditional appliance questions */
+function syncAppliances() {
+  const on = v => $$('input[name="appl"]:checked').some(i => i.value === v);
+  $("#washer-extra").classList.toggle("hidden", !on("washer"));
+  $("#dish-extra").classList.toggle("hidden", !on("dishwasher"));
+}
+$$('input[name="appl"]').forEach(i => i.addEventListener("change", syncAppliances));
+
+/* collect answers into one flat row (one column per answer; easy for R) */
+function collect() {
+  const val = n => { const i = $(`input[name="${n}"]:checked`); return i ? i.value : ""; };
+  const checked = n => $$(`input[name="${n}"]:checked`).map(i => i.value);
+  const appl = checked("appl");
+  const homes = checked("home");
+  const row = {
+    respondent_id: (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2)),
+    submitted_at: new Date().toISOString(),
+    survey_version: CONFIG.SURVEY_VERSION,
+    duration_sec: Math.round((Date.now() - startedAt) / 1000),
+    consent_age: $('input[name="consent_age"]').checked,
+    consent_use: $('input[name="consent_use"]').checked,
+    living: val("living"), occupation: val("occupation"),
+    household_size: val("household_size"), flat_size: val("flat_size"), bill: val("bill"),
+    heating: val("heating"), room_thermostat: val("room_thermostat"),
+    hot_water: val("hot_water"), shower_duration: val("shower_duration")
+  };
+  for (const a of ["washer","dishwasher","dryer","oven","gaming_pc","e_bike_scooter","fan_heater","freezer"])
+    row[`has_${a}`] = appl.includes(a);
+  row.laundry_loads_week = appl.includes("washer") ? Number($('input[name="laundry_loads_week"]').value || 0) : "";
+  row.washer_delay_timer = appl.includes("washer") ? $('input[name="washer_delay_timer"]').checked : "";
+  row.dishwasher_runs_week = appl.includes("dishwasher") ? Number($('input[name="dishwasher_runs_week"]').value || 0) : "";
+  for (const [type] of DAY_TYPES) for (const [part] of DAY_PARTS)
+    row[`home_${type}_${part}`] = homes.includes(`${type}_${part}`);
+  for (const [code] of HABITS) row[`rate_${code}`] = val(`rate_${code}`);
+  const focus = checked("focus");
+  for (const f of ["cutting_co2","saving_money","with_my_wg","seeing_progress"]) row[`focus_${f}`] = focus.includes(f);
+  row.would_use_app = val("would_use_app");
+  return row;
+}
+
+/* clear a question's red outline as soon as it is answered */
+$("#survey").addEventListener("change", (ev) => {
+  const box = ev.target.closest(".invalid");
+  if (box) box.classList.remove("invalid");
+  if (!$(".invalid")) $("#errors").style.display = "none";
+});
+
+/* validation */
+function validate() {
+  $$(".invalid").forEach(e => e.classList.remove("invalid"));
+  const problems = [];
+  if (!$('input[name="consent_age"]').checked || !$('input[name="consent_use"]').checked) {
+    problems.push("Please confirm both points under “Before you start”.");
+    $("#sec-consent").classList.add("invalid");
+  }
+  let missing = 0;
+  $$("[data-required]").forEach(fs => {
+    const name = fs.dataset.required;
+    if (!$(`input[name="${name}"]:checked`)) { fs.classList.add("invalid"); missing++; }
+  });
+  if (missing) problems.push(`Please answer the ${missing} highlighted question${missing > 1 ? "s" : ""}.`);
+  if (!$$('input[name="home"]:checked').length) {
+    problems.push("Please tick at least one time slot when you are at home.");
+    $("[data-required-grid]").classList.add("invalid");
+  }
+  return problems;
+}
+
+/* submit */
+let alreadySent = false;
+try { alreadySent = localStorage.getItem("hec_survey_sent") === "1"; } catch (_) {}
+
+$("#survey").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const box = $("#errors");
+  if ($('input[name="website"]').value) return;            // bot trap
+  const problems = validate();
+  if (problems.length) {
+    box.textContent = problems.join(" ");
+    box.style.display = "block";
+    const first = $(".invalid"); if (first) first.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
+  if (alreadySent && !confirm("You have already sent answers from this device. Send another response?")) return;
+  box.style.display = "none";
+  const btn = $("#submit"); btn.disabled = true; btn.textContent = "Sending…";
+  const row = collect();
+  try {
+    if (CONFIG.SUBMIT_URL) {
+      // text/plain avoids a CORS preflight; Apps Script reads the JSON body.
+      await fetch(CONFIG.SUBMIT_URL, { method: "POST", mode: "no-cors",
+        headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(row) });
+    } else {
+      const blob = new Blob([JSON.stringify(row, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = `survey-response-${row.respondent_id}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      $("#done-test").classList.remove("hidden");
+    }
+    try { localStorage.setItem("hec_survey_sent", "1"); } catch (_) {}
+    $("#survey").classList.add("hidden");
+    $("#done").classList.remove("hidden");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (err) {
+    btn.disabled = false; btn.textContent = "Send my answers";
+    box.textContent = "Sending failed. Please check your connection and try again.";
+    box.style.display = "block";
+  }
+});
+</script>
+</body>
+</html>

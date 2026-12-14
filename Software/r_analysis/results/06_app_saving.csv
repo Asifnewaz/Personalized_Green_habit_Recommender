@@ -1,0 +1,5 @@
+model,g_saved_per_kwh,g_possible_per_kwh,kg_per_year_1_load_per_week
+Regression + ARIMA errors + calendar (final),129,131,6.7
+MSTL + ARIMA,121,131,6.3
+Baseline: 28-day average,120,131,6.3
+Baseline: copy latest day,115,131,6
