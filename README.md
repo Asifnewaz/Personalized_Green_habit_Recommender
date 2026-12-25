@@ -2,7 +2,7 @@
 
 **When should I run the washing machine tomorrow?** For students sharing a flat, shifting a load of laundry by a few hours is often easier than changing appliances. Home Energy Coach helps flatmates plan around the changing carbon intensity of Germany’s electricity grid, choose energy-saving habits and track them together.
 
-We built this prototype as a team project in the **M.Sc. High Integrity Systems** programme at Frankfurt University of Applied Sciences. **[Asif Newaz](https://github.com/Asifnewaz)** led the iOS and UX work and developed the Green Hours forecasting experiments in R.
+We built this prototype as a team project in the **M.Sc. High Integrity Systems** programme at Frankfurt University of Applied Sciences.
 
 ## Green Hours
 
