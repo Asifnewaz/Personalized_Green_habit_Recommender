@@ -6,13 +6,14 @@ services:
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpass}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-home_energy_coach}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-hec}
       MYSQL_USER: ${MYSQL_USER:-hec_user}
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-hec_pass}
     ports:
       - "3306:3306"
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./database_backup/hec_backup.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpass}"]
       interval: 10s
@@ -55,8 +56,12 @@ services:
   #     r-analytics:
   #       condition: service_healthy
   #   environment:
-  #     DATABASE_URL: mysql+pymysql://${MYSQL_USER:-hec_user}:${MYSQL_PASSWORD:-hec_pass}@db:3306/${MYSQL_DATABASE:-home_energy_coach}
-  #     R_SERVICE_URL: http://r-analytics:8001
+  #     HEC_DB_HOST: db
+  #     HEC_DB_PORT: "3306"
+  #     HEC_DB_NAME: ${MYSQL_DATABASE:-hec}
+  #     HEC_DB_USER: ${MYSQL_USER:-hec_user}
+  #     HEC_DB_PASSWORD: ${MYSQL_PASSWORD:-hec_pass}
+  #     HEC_R_SERVICE_URL: http://r-analytics:8001
   #   ports:
   #     - "8000:8000"
   #   networks:

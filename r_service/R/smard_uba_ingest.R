@@ -28,16 +28,16 @@ smard_uba_lookup <- tibble::tribble(
   # 1227 = "Sonstige Konventionelle", 1228 = "Sonstige Erneuerbare".
   # Pumped storage (4070) is excluded on purpose: it re-releases energy that
   # was already generated (and counted) by other sources.
-  1223L,      "lignite",            "fossil",      1075,
-  4069L,      "hard_coal",          "fossil",      830,
+  1223L,      "lignite",            "fossil",      1100,
+  4069L,      "hard_coal",          "fossil",      810,
   4071L,      "natural_gas",        "fossil",      400,
-  1227L,      "other_conventional", "fossil",      700,
-  4066L,      "biomass",            "renewable",   230,
-  1226L,      "hydro",              "renewable",   24,
-  1225L,      "wind_offshore",      "renewable",   9,
-  4067L,      "wind_onshore",       "renewable",   11,
-  4068L,      "solar",              "renewable",   33,
-  1228L,      "other_renewables",   "renewable",   30
+  1227L,      "other_conventional", "fossil",      650,
+  4066L,      "biomass",            "renewable",   0,
+  1226L,      "hydro",              "renewable",   0,
+  1225L,      "wind_offshore",      "renewable",   0,
+  4067L,      "wind_onshore",       "renewable",   0,
+  4068L,      "solar",              "renewable",   0,
+  1228L,      "other_renewables",   "renewable",   0
 )
 
 # ------------------------------------------------------------------------------

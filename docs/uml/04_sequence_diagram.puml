@@ -1,9 +1,9 @@
 @startuml
 skinparam shadowing false
 
-actor "Student\n(SwiftUI)" as App
+actor "Student\n(UIKit)" as App
 participant "FastAPI\nBackend" as API
-database "PostgreSQL\nDB" as DB
+database "MySQL\nDB" as DB
 participant "R Plumber\n(Transport)" as Plumber
 participant "R Domain\nModules" as RCore
 participant "SMARD\nExternal API" as SMARD
@@ -34,7 +34,7 @@ RCore -> SMARD : GET /app/chart_data/{10 source filters}/DE/...
 SMARD --> RCore : Hourly generation JSON (7 weeks)
 
 RCore -> RCore : UBA-weight mix, run MSTL + 4-week back-test (forecast)
-RCore -> RCore : Forecast 24h, pick non-overlapping 3h windows, refit GLM if n >= 30
+RCore -> RCore : Forecast 24h (reg_arima_cal / fallback), pick 3h windows, refit GLM if n >= 30
 RCore --> Plumber : BatchSummary(status="success", metrics)
 deactivate RCore
 

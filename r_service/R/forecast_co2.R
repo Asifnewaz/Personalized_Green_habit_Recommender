@@ -1,10 +1,12 @@
 # ==============================================================================
 # Module: r_service/R/forecast_co2.R
-# Sprint: Sprint 3 (Home Energy Coach - R Analytics Engine)
+# Sprint: Sprint 4 (Home Energy Coach - R Analytics Engine)
 # Description: Multi-seasonal STL decomposition (24h + 168h), a rolling-origin
-#              back-test of STL+ETS, Harmonic ARIMA and seasonal naive, and a
-#              24-hour forecast of German grid CO2 intensity with up to three
-#              non-overlapping 3-hour green windows.
+#              back-test of STL+ETS, Harmonic ARIMA, Seasonal Naive, and
+#              reg_arima_cal (day-ahead wind/solar/load + calendar regression
+#              with ARIMA errors when fc_wind_solar & fc_load are available),
+#              plus a 24-hour forecast of German grid CO2 intensity with up to
+#              three non-overlapping 3-hour green windows.
 # ==============================================================================
 
 suppressPackageStartupMessages({
@@ -24,6 +26,18 @@ N_GREEN_WINDOWS          <- 3
 BACKTEST_MIN_TRAIN_HOURS <- 336  # 2 weeks, needed for the 168h weekly season
 BACKTEST_TARGET_DAYS     <- 28   # success criterion: at least four weeks
 WINDOW_OVERLAP_TARGET    <- 0.70 # success criterion: overlap on >= 70% of days
+REG_ARIMA_REFIT_EVERY    <- 7    # refit auto.arima order every 7 origins in back-test
+
+# Nationwide German public holidays 2023-2027 (aligned with 00_helpers.R)
+DE_HOLIDAYS <- as.Date(c(
+  paste0(2023:2027, "-01-01"), paste0(2023:2027, "-05-01"), paste0(2023:2027, "-10-03"),
+  paste0(2023:2027, "-12-25"), paste0(2023:2027, "-12-26"),
+  "2023-04-07", "2023-04-10", "2023-05-18", "2023-05-29",
+  "2024-03-29", "2024-04-01", "2024-05-09", "2024-05-20",
+  "2025-04-18", "2025-04-21", "2025-05-29", "2025-06-09",
+  "2026-04-03", "2026-04-06", "2026-05-14", "2026-05-25",
+  "2027-03-26", "2027-03-29", "2027-05-06", "2027-05-17"
+))
 
 # ------------------------------------------------------------------------------
 # 1. Load & Prepare Gap-Free Multi-Seasonal Time Series (msts: 24h & 168h)
@@ -52,37 +66,106 @@ prepare_grid_series <- function(input_path = here::here("r_service", "data", "sm
       )$y
     )
 
+  # Interpolate optional day-ahead forecast columns if present
+  for (col in c("fc_wind_solar", "fc_load")) {
+    if (col %in% names(full_grid) && any(!is.na(full_grid[[col]]))) {
+      full_grid[[col]] <- approx(
+        x    = seq_along(full_grid[[col]]),
+        y    = full_grid[[col]],
+        xout = seq_along(full_grid[[col]]),
+        rule = 2
+      )$y
+    }
+  }
+
   co2_msts <- msts(full_grid$co2_g_per_kwh, seasonal.periods = c(24, 168))
 
   return(list(df = full_grid, msts = co2_msts))
 }
 
 # ------------------------------------------------------------------------------
-# 2. Fit & Forecast Candidate Models (STL+ETS, Harmonic ARIMA, SNAIVE)
+# 2. Day-Ahead Regressor Helpers (for reg_arima_cal)
 # ------------------------------------------------------------------------------
-generate_candidate_forecasts <- function(train_msts, h = 24) {
+build_calendar_xreg <- function(dates_vec) {
+  wd  <- lubridate::wday(dates_vec, week_start = 1)
+  hol <- dates_vec %in% DE_HOLIDAYS
+  cbind(
+    saturday       = as.numeric(wd == 6 & !hol),
+    sunday_holiday = as.numeric(wd == 7 | hol),
+    monday         = as.numeric(wd == 1 & !hol)
+  )
+}
+
+has_valid_day_ahead_xreg <- function(df, required_rows) {
+  needed_cols <- c("fc_wind_solar", "fc_load")
+  if (is.null(df) || !all(needed_cols %in% names(df))) return(FALSE)
+  if (nrow(df) < required_rows) return(FALSE)
+  ws <- df$fc_wind_solar[seq_len(required_rows)]
+  ld <- df$fc_load[seq_len(required_rows)]
+  all(!is.na(ws)) && all(!is.na(ld)) && all(ld > 0)
+}
+
+build_reg_arima_cal_xreg <- function(df, start_idx, end_idx) {
+  idx <- start_idx:end_idx
+  ws  <- as.numeric(df$fc_wind_solar[idx]) / as.numeric(df$fc_load[idx])
+  ld  <- as.numeric(df$fc_load[idx]) / 1000
+  cal <- build_calendar_xreg(as.Date(df$datetime[idx], tz = "Europe/Berlin"))
+  cbind(ws_share = ws, ws_share2 = ws^2, load_gw = ld, cal)
+}
+
+# ------------------------------------------------------------------------------
+# 3. Fit & Forecast Candidate Models
+#    (STL+ETS, Harmonic ARIMA, SNAIVE, and reg_arima_cal if day-ahead present)
+# ------------------------------------------------------------------------------
+generate_candidate_forecasts <- function(train_msts,
+                                         h             = 24,
+                                         grid_df       = NULL,
+                                         train_end     = NULL,
+                                         fut_times     = NULL,
+                                         reg_arima_fit = NULL) {
   # Model 1: Multi-Seasonal STL Decomposition + ETS on seasonally adjusted series
   fc_stl_ets <- stlf(train_msts, method = "ets", h = h, level = 80, robust = TRUE)
 
   # Model 2: Dynamic Harmonic Regression (24h & 168h Fourier terms) + Auto-ARIMA
   xreg_train <- fourier(train_msts, K = c(4, 3))
   xreg_fut   <- fourier(train_msts, K = c(4, 3), h = h)
-  fit_arima  <- auto.arima(train_msts, xreg = xreg_train, seasonal = FALSE, stepwise = TRUE, approximation = TRUE)
+  fit_arima  <- auto.arima(train_msts, xreg = xreg_train, seasonal = FALSE,
+                           stepwise = TRUE, approximation = TRUE)
   fc_arima   <- forecast(fit_arima, xreg = xreg_fut, h = h, level = 80)
 
   # Model 3: 24-Hour Seasonal Naive Baseline
-  ts_24h     <- ts(as.numeric(train_msts), frequency = 24)
-  fc_snaive  <- snaive(ts_24h, h = h, level = 80)
+  ts_24h    <- ts(as.numeric(train_msts), frequency = 24)
+  fc_snaive <- snaive(ts_24h, h = h, level = 80)
 
-  return(list(
+  out <- list(
     stl_ets        = fc_stl_ets,
     harmonic_arima = fc_arima,
     snaive_24h     = fc_snaive
-  ))
+  )
+
+  # Model 4 (Optional): reg_arima_cal (SMARD day-ahead wind/solar/load + calendar + ARIMA errors)
+  if (!is.null(grid_df) && !is.null(train_end)) {
+    fut_end <- train_end + h
+    if (has_valid_day_ahead_xreg(grid_df, fut_end)) {
+      X_tr <- build_reg_arima_cal_xreg(grid_df, 1, train_end)
+      X_fu <- build_reg_arima_cal_xreg(grid_df, train_end + 1, fut_end)
+      y_tr <- as.numeric(train_msts)
+
+      if (is.null(reg_arima_fit)) {
+        reg_arima_fit <- auto.arima(y_tr, xreg = X_tr, seasonal = FALSE,
+                                    stepwise = TRUE, approximation = TRUE)
+      }
+      upd_rac           <- Arima(y_tr, model = reg_arima_fit, xreg = X_tr)
+      out$reg_arima_cal <- forecast(upd_rac, xreg = X_fu, h = h, level = 80)
+      attr(out, "reg_arima_fit") <- reg_arima_fit
+    }
+  }
+
+  return(out)
 }
 
 # ------------------------------------------------------------------------------
-# 3. Green-Window Helpers
+# 4. Green-Window Helpers
 # ------------------------------------------------------------------------------
 
 #' Mean of each k-hour block starting at position i (NA where the block is incomplete)
@@ -118,11 +201,12 @@ best_window_start <- function(co2, window_len = GREEN_WINDOW_HOURS) {
 }
 
 # ------------------------------------------------------------------------------
-# 4. Rolling-Origin Back-Test (one 24h block per origin)
+# 5. Rolling-Origin Back-Test (one 24h block per origin)
 # ------------------------------------------------------------------------------
 #' Re-fits every candidate model at each origin and scores the next 24 hours.
 #' Also checks whether the forecast's cleanest 3h window overlaps the actual one.
 run_rolling_backtest <- function(co2_vec,
+                                 grid_df       = NULL,
                                  horizon_hours = 24,
                                  max_days      = BACKTEST_TARGET_DAYS,
                                  min_train     = BACKTEST_MIN_TRAIN_HOURS) {
@@ -134,12 +218,29 @@ run_rolling_backtest <- function(co2_vec,
 
   # Each origin is the last training hour; test blocks tile the most recent data
   origins <- n_total - horizon_hours * (n_origins:1)
+  fit_rac <- NULL
 
-  daily <- bind_rows(lapply(origins, function(train_end) {
+  daily <- bind_rows(lapply(seq_along(origins), function(idx) {
+    train_end    <- origins[idx]
     train_msts   <- msts(co2_vec[1:train_end], seasonal.periods = c(24, 168))
     actual       <- co2_vec[(train_end + 1):(train_end + horizon_hours)]
     actual_start <- best_window_start(actual)
-    fcs          <- generate_candidate_forecasts(train_msts, h = horizon_hours)
+
+    # Periodically re-select auto.arima order for reg_arima_cal to keep back-test fast
+    if (!is.null(fit_rac) && (idx - 1) %% REG_ARIMA_REFIT_EVERY == 0) {
+      fit_rac <- NULL
+    }
+
+    fcs <- generate_candidate_forecasts(
+      train_msts    = train_msts,
+      h             = horizon_hours,
+      grid_df       = grid_df,
+      train_end     = train_end,
+      reg_arima_fit = fit_rac
+    )
+    if (!is.null(attr(fcs, "reg_arima_fit"))) {
+      fit_rac <<- attr(fcs, "reg_arima_fit")
+    }
 
     bind_rows(lapply(names(fcs), function(mname) {
       pred       <- as.numeric(fcs[[mname]]$mean)
@@ -177,7 +278,7 @@ run_rolling_backtest <- function(co2_vec,
 }
 
 # ------------------------------------------------------------------------------
-# 5. Forecast Snapshot Reader (staleness is decided at read time)
+# 6. Forecast Snapshot Reader (staleness is decided at read time)
 # ------------------------------------------------------------------------------
 read_forecast_snapshot <- function(path = here::here("r_service", "outputs", "co2_forecast_24h.csv"),
                                    now  = Sys.time()) {
@@ -193,7 +294,7 @@ read_forecast_snapshot <- function(path = here::here("r_service", "outputs", "co
 }
 
 # ------------------------------------------------------------------------------
-# 6. Main Forecasting & Green-Window Pipeline
+# 7. Main Forecasting & Green-Window Pipeline
 # ------------------------------------------------------------------------------
 run_co2_forecast <- function(horizon_hours = 24, save_outputs = TRUE) {
   prep     <- prepare_grid_series()
@@ -218,7 +319,11 @@ run_co2_forecast <- function(horizon_hours = 24, save_outputs = TRUE) {
   )
 
   # --- B. Rolling-Origin Back-Test & Model Selection ---
-  backtest        <- run_rolling_backtest(as.numeric(co2_msts), horizon_hours = horizon_hours)
+  backtest        <- run_rolling_backtest(
+    co2_vec       = as.numeric(co2_msts),
+    grid_df       = grid_df,
+    horizon_hours = horizon_hours
+  )
   eval_metrics    <- backtest$summary
   best_model_name <- eval_metrics$model[1]
   message("Back-test over ", eval_metrics$n_days[1], " days. Best model by mean RMSE: ", best_model_name,
@@ -230,7 +335,17 @@ run_co2_forecast <- function(horizon_hours = 24, save_outputs = TRUE) {
   }
 
   # --- C. Refit on 100% of History & Forecast Next 24 Hours ---
-  full_fcs  <- generate_candidate_forecasts(co2_msts, h = horizon_hours)
+  # Note: reg_arima_cal needs day-ahead fc_wind_solar & fc_load covering future rows
+  full_fcs <- generate_candidate_forecasts(
+    train_msts = co2_msts,
+    h          = horizon_hours,
+    grid_df    = grid_df,
+    train_end  = n_total
+  )
+  if (!(best_model_name %in% names(full_fcs))) {
+    message("Day-ahead forecasts unavailable for future horizon; falling back to next best model.")
+    best_model_name <- intersect(eval_metrics$model, names(full_fcs))[1]
+  }
   winner_fc <- full_fcs[[best_model_name]]
 
   future_times <- seq(max(grid_df$datetime) + hours(1), by = "1 hour", length.out = horizon_hours)
