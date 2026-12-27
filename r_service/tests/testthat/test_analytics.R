@@ -131,3 +131,59 @@ test_that("Forecast staleness is decided when the snapshot is read", {
   expect_true(stale$is_stale)
   expect_null(read_forecast_snapshot(file.path(tempdir(), "does_not_exist.csv")))
 })
+test_that("precision_at_k computes top-k relevant fraction accurately", {
+  expect_equal(precision_at_k(c("H01", "H02", "H03", "H04", "H05"), c("H02", "H05", "H09"), k = 5), 0.4)
+  expect_equal(precision_at_k(character(0), c("H01"), k = 5), 0.0)
+  expect_error(precision_at_k(c("H01"), c("H01"), k = 0))
+})
+
+test_that("evaluate_precision_at_k aggregates per-respondent Precision@K", {
+  eval_df <- tibble(
+    respondent_id       = c(rep("r1", 6), rep("r2", 6)),
+    habit_id            = rep(sprintf("H%02d", 1:6), 2),
+    rating              = c(5, 4, 2, 5, 1, 3,   2, 5, 4, 2, 4, 1),
+    predicted_relevance = c(0.9, 0.8, 0.7, 0.6, 0.5, 0.4,  0.2, 0.95, 0.85, 0.3, 0.75, 0.1)
+  )
+  res <- evaluate_precision_at_k(eval_df, k = 5, relevant_threshold = 4)
+  expect_equal(res$k, 5L)
+  expect_equal(res$n_users, 2L)
+  # r1 top-5 has H01, H02, H04 relevant (3/5 = 0.6); r2 top-5 has H02, H03, H05 relevant (3/5 = 0.6)
+  expect_equal(res$mean_precision, 0.6)
+  expect_equal(nrow(res$by_user), 2L)
+
+  empty_res <- evaluate_precision_at_k(tibble(), k = 5)
+  expect_equal(empty_res$n_users, 0L)
+  expect_true(is.na(empty_res$mean_precision))
+})
+
+test_that("generate_candidate_forecasts runs reg_arima_cal when day-ahead xreg columns exist", {
+  set.seed(123)
+  n_tr <- 360L
+  h    <- 24L
+  n_all <- n_tr + h
+  dts  <- seq(as.POSIXct("2026-11-01 00:00:00", tz = "Europe/Berlin"), by = "1 hour", length.out = n_all)
+  hr   <- lubridate::hour(dts)
+
+  fc_load       <- 45000 + 8000 * sin(2 * pi * hr / 24) + rnorm(n_all, 0, 500)
+  fc_wind_solar <- pmax(1000, 15000 + 6000 * cos(2 * pi * (hr - 13) / 24) + rnorm(n_all, 0, 800))
+  co2           <- 520 - 300 * (fc_wind_solar / fc_load) + rnorm(n_all, 0, 10)
+
+  grid_df <- tibble(
+    datetime      = dts,
+    co2_g_per_kwh = co2,
+    fc_wind_solar = fc_wind_solar,
+    fc_load       = fc_load
+  )
+  train_msts <- forecast::msts(co2[1:n_tr], seasonal.periods = c(24, 168))
+
+  fcs <- generate_candidate_forecasts(
+    train_msts = train_msts,
+    h          = h,
+    grid_df    = grid_df,
+    train_end  = n_tr
+  )
+
+  expect_true("reg_arima_cal" %in% names(fcs))
+  expect_equal(length(fcs$reg_arima_cal$mean), h)
+  expect_false(any(is.na(fcs$reg_arima_cal$mean)))
+})

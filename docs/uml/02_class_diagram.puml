@@ -2,7 +2,7 @@
 skinparam classAttributeIconSize 0
 skinparam shadowing false
 
-package "PostgreSQL Domain Entities" {
+package "MySQL Domain Entities" {
   class User {
     +user_id : UUID
     +flat_type : Enum {Single, WG}
@@ -74,7 +74,7 @@ package "PostgreSQL Domain Entities" {
   Habit "1" -- "0..*" Recommendation : ranked in >
 }
 
-package "Containerized R Microservice (R 4.4.2)" {
+package "Containerized R Microservice" {
   class PlumberRouter <<REST Transport Layer>> {
     +GET /health
     +POST /jobs/nightly
@@ -90,6 +90,7 @@ package "Containerized R Microservice (R 4.4.2)" {
     +run_co2_forecast(horizon_hours) : ForecastResult
     +train_relevance_glm(survey_df) : GLMModel
     +recommend_habits(profile, forecast) : RecommendationList
+    +evaluate_precision_at_k(eval_df, k) : PrecisionResult
     +evaluate_habit_adherence(checkins_df) : AdherenceStatus
   }
 

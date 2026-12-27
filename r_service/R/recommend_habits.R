@@ -2,8 +2,9 @@
 # Module: r_service/R/recommend_habits.R
 # Description: 12-habit recommender. Filters habits by hard prerequisites,
 #              estimates each habit's CO2 saving in one common unit
-#              (kg CO2 per year), and ranks them with a logistic-regression
-#              relevance model (hand-set weights until >= 30 survey responses).
+#              (kg CO2 per year), ranks them with a logistic-regression
+#              relevance model (hand-set weights until >= 30 survey responses),
+#              and provides Precision@K evaluation helpers.
 # ==============================================================================
 
 library(dplyr)
@@ -227,5 +228,58 @@ recommend_habits <- function(
     model_source = model_source,
     count = nrow(ranked),
     recommendations = ranked
+  )
+}
+
+#' Precision@K for an ordered vector of recommended habit IDs
+#' @param recommended_ids Character vector of recommended habit IDs in rank order
+#' @param relevant_ids Character vector of ground-truth relevant habit IDs
+#' @param k Top-K cutoff (default: 5)
+precision_at_k <- function(recommended_ids, relevant_ids, k = 5L) {
+  k <- as.integer(k)
+  if (is.na(k) || k <= 0L) {
+    stop("'k' must be a positive integer.")
+  }
+  top_k <- head(as.character(recommended_ids), k)
+  if (length(top_k) == 0L) {
+    return(0.0)
+  }
+  relevant_set <- unique(as.character(relevant_ids))
+  mean(top_k %in% relevant_set)
+}
+
+#' Evaluate mean Precision@K across survey/evaluation rows with ratings
+#' @param eval_df Data frame with columns: respondent_id, habit_id, rating,
+#'   and predicted_relevance (or est_co2_kg_year fallback)
+#' @param k Top-K cutoff (default: 5)
+#' @param relevant_threshold Minimum rating treated as relevant (default: 4)
+evaluate_precision_at_k <- function(eval_df, k = 5L, relevant_threshold = 4) {
+  if (is.null(eval_df) || nrow(eval_df) == 0L) {
+    return(list(k = as.integer(k), n_users = 0L, mean_precision = NA_real_, by_user = tibble()))
+  }
+
+  score_col <- if ("predicted_relevance" %in% names(eval_df)) {
+    "predicted_relevance"
+  } else if ("est_co2_kg_year" %in% names(eval_df)) {
+    "est_co2_kg_year"
+  } else {
+    stop("eval_df must include 'predicted_relevance' or 'est_co2_kg_year'.")
+  }
+
+  by_user <- eval_df %>%
+    group_by(respondent_id) %>%
+    summarise(
+      relevant_ids    = list(habit_id[rating >= relevant_threshold]),
+      recommended_ids = list(habit_id[order(-.data[[score_col]])]),
+      precision_at_k  = precision_at_k(recommended_ids[[1]], relevant_ids[[1]], k = k),
+      .groups         = "drop"
+    ) %>%
+    select(respondent_id, precision_at_k)
+
+  list(
+    k              = as.integer(k),
+    n_users        = nrow(by_user),
+    mean_precision = round(mean(by_user$precision_at_k, na.rm = TRUE), 3),
+    by_user        = by_user
   )
 }

@@ -4,7 +4,8 @@
 # Course: High Integrity Systems (WS 2026/27) - FUAS
 # Description:
 #   1. Analyzes synthetic student household consumption & appliance distributions.
-#   2. Evaluates diurnal & seasonal German grid CO2 intensity (SMARD API data).
+#   2. Evaluates diurnal & seasonal German lignite generation (SMARD Filter 1223)
+#      and direct CO2 emissions without inverting fossil output.
 #   3. Decodes 168-bit home schedules & evaluates appliance load-shifting overlap.
 # ==============================================================================
 
@@ -18,7 +19,6 @@ suppressPackageStartupMessages({
   library(ggplot2)
 })
 
-# --- 0. Directory Setup & Strict Schema Ingestion ---------------------------
 # --- 0. Directory Setup & Strict Schema Ingestion ---------------------------
 # Automatically resolves repo root via .here / .git across Windows & Linux Docker
 repo_root <- here::here()
@@ -75,8 +75,8 @@ stopifnot(
 
 theme_hec <- theme_minimal(base_size = 12) +
   theme(
-    plot.title    = element_text(face = "bold", size = 13),
-    plot.subtitle = element_text(color = "grey35", size = 10),
+    plot.title      = element_text(face = "bold", size = 13),
+    plot.subtitle   = element_text(color = "grey35", size = 10),
     legend.position = "bottom"
   )
 
@@ -138,8 +138,10 @@ user_adoption <- checkins %>%
 write_csv(user_adoption, file.path(tab_dir, "02_user_baseline_adoption_metrics.csv"))
 
 # ==============================================================================
-# PART 2: German Grid CO2 Intensity Curve (Diurnal & Seasonal Shape - SMARD)
+# PART 2: German Lignite Generation (SMARD Filter 1223) & Direct CO2 Profile
 # ==============================================================================
+
+LIGNITE_EF_G_PER_KWH <- 1100 # Aligned with Software/r_analysis/01_prepare_data.R
 
 smard_file <- resolve_data_path("sample_smard_actual.json")
 smard_raw  <- fromJSON(smard_file)
@@ -147,65 +149,67 @@ smard_raw  <- fromJSON(smard_file)
 # Parse SMARD series ([timestamp_ms, value_mwh] matrix inside $series)
 if ("series" %in% names(smard_raw)) {
   smard_mat <- as.data.frame(smard_raw$series)
-  colnames(smard_mat) <- c("timestamp_ms", "total_gen_mwh")
+  colnames(smard_mat) <- c("timestamp_ms", "lignite_mwh")
 } else {
   stop("Unexpected SMARD JSON structure: missing 'series' array.")
 }
 
 smard_df <- smard_mat %>%
-  filter(!is.na(total_gen_mwh)) %>%
+  filter(!is.na(lignite_mwh)) %>%
   mutate(
-    datetime   = as_datetime(timestamp_ms / 1000, tz = "Europe/Berlin"),
-    hour       = hour(datetime),
-    wday_label = wday(datetime, label = TRUE, week_start = 1),
-    day_type   = if_else(wday(datetime, week_start = 1) >= 6, "Weekend", "Weekday"),
-    month_num  = month(datetime),
-    season     = case_when(
+    datetime       = as_datetime(timestamp_ms / 1000, tz = "Europe/Berlin"),
+    hour           = hour(datetime),
+    wday_label     = wday(datetime, label = TRUE, week_start = 1),
+    day_type       = if_else(wday(datetime, week_start = 1) >= 6, "Weekend", "Weekday"),
+    month_num      = month(datetime),
+    season         = case_when(
       month_num %in% c(12, 1, 2) ~ "Winter",
       month_num %in% c(3, 4, 5)  ~ "Spring",
       month_num %in% c(6, 7, 8)  ~ "Summer",
       TRUE                       ~ "Autumn"
     ),
-    # Inverse-generation normalized proxy anchored to UBA 344 g CO2/kWh mean
-    norm_factor       = mean(total_gen_mwh, na.rm = TRUE) / total_gen_mwh,
-    est_co2_g_per_kwh = round(344 * pmin(pmax(norm_factor, 0.45), 1.65), 1)
+    # Direct lignite emissions: MWh * (g CO2 / kWh) == kg CO2 (1 MWh = 1,000 kWh)
+    lignite_co2_kg = lignite_mwh * LIGNITE_EF_G_PER_KWH
   )
 
-diurnal_co2 <- smard_df %>%
+diurnal_lignite <- smard_df %>%
   group_by(day_type, hour) %>%
   summarise(
-    n_obs        = n(),
-    mean_gen_mwh = round(mean(total_gen_mwh, na.rm = TRUE), 1),
-    mean_co2_g   = round(mean(est_co2_g_per_kwh, na.rm = TRUE), 1),
-    sd_co2_g     = round(sd(est_co2_g_per_kwh, na.rm = TRUE), 1),
+    n_obs              = n(),
+    mean_lignite_mwh   = round(mean(lignite_mwh, na.rm = TRUE), 1),
+    sd_lignite_mwh     = round(sd(lignite_mwh, na.rm = TRUE), 1),
+    mean_lignite_t_co2 = round(mean(lignite_co2_kg, na.rm = TRUE) / 1000, 1),
     .groups = "drop"
   )
 
-write_csv(diurnal_co2, file.path(tab_dir, "03_smard_diurnal_co2_profile.csv"))
+write_csv(diurnal_lignite, file.path(tab_dir, "03_smard_diurnal_lignite_profile.csv"))
 
-p2 <- ggplot(diurnal_co2, aes(x = hour, y = mean_co2_g, color = day_type)) +
+p2 <- ggplot(diurnal_lignite, aes(x = hour, y = mean_lignite_mwh, color = day_type)) +
   geom_line(linewidth = 1.2) +
   geom_point(size = 2) +
-  geom_hline(yintercept = 344, linetype = "dotted", color = "grey40") +
   annotate("rect", xmin = 11, xmax = 15, ymin = -Inf, ymax = Inf, alpha = 0.12, fill = "#31a354") +
   scale_x_continuous(breaks = seq(0, 23, by = 2)) +
   scale_color_manual(values = c("Weekday" = "#d95f02", "Weekend" = "#1b9e77")) +
   labs(
-    title    = "Diurnal German Grid CO2 Intensity Curve (SMARD Filter 1223)",
-    subtitle = "Shaded zone (11:00-15:00): optimal solar load-shifting window | Dotted: UBA 344 g/kWh baseline",
+    title    = "Diurnal German Lignite Generation Curve (SMARD Filter 1223)",
+    subtitle = "Shaded zone (11:00-15:00): midday solar window | Higher lignite MWh means higher fossil output",
     x        = "Hour of Day (Europe/Berlin)",
-    y        = "Estimated Grid Carbon Intensity (g CO2 / kWh)",
+    y        = "Mean Lignite Generation (MWh)",
     color    = "Day Type"
   ) +
   theme_hec
 
-ggsave(file.path(fig_dir, "02_diurnal_co2_intensity_curve.png"), p2, width = 8.5, height = 5, dpi = 300)
+ggsave(file.path(fig_dir, "02_diurnal_lignite_generation_curve.png"), p2, width = 8.5, height = 5, dpi = 300)
 
-seasonal_co2 <- smard_df %>%
+seasonal_lignite <- smard_df %>%
   group_by(season, hour) %>%
-  summarise(mean_co2_g = round(mean(est_co2_g_per_kwh, na.rm = TRUE), 1), .groups = "drop")
+  summarise(
+    mean_lignite_mwh   = round(mean(lignite_mwh, na.rm = TRUE), 1),
+    mean_lignite_t_co2 = round(mean(lignite_co2_kg, na.rm = TRUE) / 1000, 1),
+    .groups = "drop"
+  )
 
-write_csv(seasonal_co2, file.path(tab_dir, "04_smard_seasonal_co2_profile.csv"))
+write_csv(seasonal_lignite, file.path(tab_dir, "04_smard_seasonal_lignite_profile.csv"))
 
 # ==============================================================================
 # PART 3: 168-Bit Schedule Decoding & Appliance Run-Time Load-Shifting Overlap
@@ -240,7 +244,7 @@ write_csv(heatmap_df, file.path(tab_dir, "05_weekly_home_availability_heatmap.cs
 
 p3 <- ggplot(heatmap_df, aes(x = hour, y = day_of_week, fill = pct_students_home)) +
   geom_tile(color = "white", linewidth = 0.3) +
-  scale_fill_viridis_c(option = "YlGnBu", direction = 1, name = "% Students Home") +
+  scale_fill_viridis_c(option = "viridis", direction = 1, name = "% Students Home", guide = "legend") +
   scale_x_continuous(breaks = seq(0, 23, by = 2)) +
   labs(
     title    = "Student Weekly Home Availability Heatmap (Decoded 168-Bit Schedules)",
