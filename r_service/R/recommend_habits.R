@@ -146,8 +146,8 @@ recommend_habits <- function(
   heating_type        <- profile$heating_type %||% DEFAULT_HEATING_TYPE
   hot_water_type      <- profile$hot_water_type %||% DEFAULT_HOT_WATER_TYPE
   user_schedule_fit   <- profile$schedule_fit %||% 0.75
-  completed_habits    <- profile$completed_habits %||% character(0)
-  dismissed_habits    <- profile$dismissed_habits %||% character(0)
+  completed_habits    <- as.character(profile$completed_habits %||% character(0))
+  dismissed_habits    <- as.character(profile$dismissed_habits %||% character(0))
 
   # 1. Rule-based prerequisite & exclusion filter
   eligible <- catalogue %>%
@@ -161,7 +161,7 @@ recommend_habits <- function(
     )
 
   if (nrow(eligible) == 0) {
-    return(list(model_source = "none", count = 0, recommendations = list()))
+    return(list(model_source = "none", count = 0L, recommendations = list()))
   }
 
   # 2. Features, with every saving expressed in kg CO2 per year
@@ -220,8 +220,10 @@ recommend_habits <- function(
       )
     ) %>%
     select(
-      habit_id, habit_name, category, frequency, effort_level,
-      est_co2_kg_year, predicted_relevance, why_this, source_ref
+      habit_id,
+      predicted_relevance,
+      est_co2_kg_year,
+      why_this
     )
 
   list(
