@@ -81,14 +81,26 @@ function(res) {
 
 #* Return up to 5 explainable habit recommendations (on-demand for onboarding/profile updates)
 #* @post /recommendations
+#* @parser text
 #* @serializer unboxedJSON
 function(req, res) {
   raw_body <- req$postBody %||% ""
   profile <- if (nzchar(trimws(raw_body))) {
-    tryCatch(jsonlite::fromJSON(raw_body, simplifyVector = TRUE), error = function(e) list())
+    tryCatch(
+      jsonlite::fromJSON(raw_body, simplifyVector = TRUE),
+      error = function(e) {
+        res$status <- 400L
+        stop(paste("Invalid JSON payload:", conditionMessage(e)), call. = FALSE)
+      }
+    )
   } else {
     list()
   }
+
+  if (res$status == 400L) {
+    return(list(status = "error", message = "Malformed JSON request body."))
+  }
+
   if (!is.list(profile)) {
     profile <- list()
   }
@@ -118,14 +130,19 @@ function(req, res) {
 
 #* Return opportunity-based habit adherence status (forming, stable, at_risk)
 #* @post /habit-trends
+#* @parser text
 #* @serializer unboxedJSON
 function(req, res) {
   raw_body <- req$postBody %||% ""
-  body <- if (nzchar(trimws(raw_body))) {
-    tryCatch(jsonlite::fromJSON(raw_body, simplifyVector = TRUE), error = function(e) NULL)
-  } else {
-    NULL
+  if (!nzchar(trimws(raw_body))) {
+    res$status <- 400L
+    return(list(status = "error", message = "Provide JSON body with 'checkins' array."))
   }
+
+  body <- tryCatch(
+    jsonlite::fromJSON(raw_body, simplifyVector = TRUE),
+    error = function(e) NULL
+  )
 
   if (is.null(body) || is.null(body$checkins)) {
     res$status <- 400L

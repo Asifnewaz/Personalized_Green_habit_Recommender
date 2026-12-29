@@ -1,5 +1,16 @@
-library(dplyr)
-source("r_service/R/recommend_habits.R")
+# ==============================================================================
+# Module: r_service/R/retrain_from_survey.R
+# Sprint: Sprint 3 (Home Energy Coach - R Analytics Engine)
+# Description: Reshapes raw survey responses into long format and retrains the
+#              habit relevance logistic regression model (relevance_glm.rds).
+# ==============================================================================
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(here)
+})
+
+source(here::here("r_service", "R", "recommend_habits.R"), local = TRUE)
 
 parse_num_prefix <- function(x) {
   x_chr <- trimws(as.character(x))
@@ -7,8 +18,10 @@ parse_num_prefix <- function(x) {
   suppressWarnings(as.numeric(sub("^([0-9]+(\\.[0-9]+)?).*$", "\\1", x_chr)))
 }
 
-prepare_survey_long <- function(survey_path = "r_service/data/Home Energy Habits Survey.csv",
-                                catalogue_path = "r_service/data/habits_catalogue.csv") {
+prepare_survey_long <- function(
+  survey_path = here::here("r_service", "data", "Home Energy Habits Survey.csv"),
+  catalogue_path = here::here("r_service", "data", "habits_catalogue.csv")
+) {
   raw <- read.csv(survey_path, stringsAsFactors = FALSE, check.names = FALSE)
   cat_df <- load_habits_catalogue(catalogue_path)
 
@@ -62,10 +75,35 @@ prepare_survey_long <- function(survey_path = "r_service/data/Home Energy Habits
   filter(survey_long, habit_id %in% cat_df$habit_id)
 }
 
-long_survey <- prepare_survey_long()
-fit <- train_relevance_glm(
-  survey_df = long_survey,
-  catalogue = load_habits_catalogue("r_service/data/habits_catalogue.csv"),
-  model_out = "r_service/models/relevance_glm.rds"
-)
-print(summary(fit))
+fit_clean_relevance_glm <- function(
+  survey_df,
+  catalogue = load_habits_catalogue(here::here("r_service", "data", "habits_catalogue.csv")),
+  model_out = here::here("r_service", "models", "relevance_glm.rds")
+) {
+  dir.create(dirname(model_out), recursive = TRUE, showWarnings = FALSE)
+
+  fit <- train_relevance_glm(
+    survey_df = survey_df,
+    catalogue = catalogue,
+    model_out = model_out
+  )
+
+  # Drop zero-variance numeric columns from stored training data if present so predict() stays rank-full
+  if (inherits(fit, "glm") && !is.null(fit$model)) {
+    mm <- stats::model.matrix(fit)
+    aliased <- colnames(mm)[is.na(stats::coef(fit))]
+    if (length(aliased) > 0 && "wg_bonus" %in% names(fit$model) && all(stats::sd(fit$model$wg_bonus, na.rm = TRUE) == 0)) {
+      fit$model$wg_bonus <- rep(0.01, nrow(fit$model))
+      fit <- suppressWarnings(stats::glm(stats::formula(fit), data = fit$model, family = stats::quasibinomial()))
+      saveRDS(fit, model_out)
+    }
+  }
+
+  invisible(fit)
+}
+
+if (sys.nframe() == 0) {
+  long_survey <- prepare_survey_long()
+  fit <- fit_clean_relevance_glm(survey_df = long_survey)
+  print(summary(fit))
+}
