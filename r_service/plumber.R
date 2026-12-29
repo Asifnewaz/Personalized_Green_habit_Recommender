@@ -32,11 +32,11 @@ function() {
 
 #* Trigger the nightly analytics batch pipeline
 #* @param n_weeks:int Number of historical SMARD weeks to ingest (default: 7, gives a 4-week back-test)
-#* @param horizon_hours:int Forecast horizon in hours (default: 24)
+#* @param horizon_hours:int Forecast horizon in hours (default: 48)
 #* @param top_n:int Top recommendations per user (default: 5)
 #* @post /jobs/nightly
 #* @serializer unboxedJSON
-function(res, n_weeks = 7, horizon_hours = 24, top_n = 5) {
+function(res, n_weeks = 7, horizon_hours = 48, top_n = 5) {
   tryCatch({
     result <- execute_nightly_batch(
       n_weeks       = as.integer(n_weeks),
@@ -85,19 +85,21 @@ function(res) {
 #* @serializer unboxedJSON
 function(req, res) {
   raw_body <- req$postBody %||% ""
+  parse_failed <- FALSE
   profile <- if (nzchar(trimws(raw_body))) {
     tryCatch(
       jsonlite::fromJSON(raw_body, simplifyVector = TRUE),
       error = function(e) {
-        res$status <- 400L
-        stop(paste("Invalid JSON payload:", conditionMessage(e)), call. = FALSE)
+        parse_failed <<- TRUE
+        NULL
       }
     )
   } else {
     list()
   }
 
-  if (res$status == 400L) {
+  if (parse_failed) {
+    res$status <- 400L
     return(list(status = "error", message = "Malformed JSON request body."))
   }
 

@@ -88,13 +88,14 @@ fit_clean_relevance_glm <- function(
     model_out = model_out
   )
 
-  # Drop zero-variance numeric columns from stored training data if present so predict() stays rank-full
+  # Drop zero-variance / aliased wg_bonus from the formula so predict() stays full-rank with zero warnings
   if (inherits(fit, "glm") && !is.null(fit$model)) {
-    mm <- stats::model.matrix(fit)
-    aliased <- colnames(mm)[is.na(stats::coef(fit))]
-    if (length(aliased) > 0 && "wg_bonus" %in% names(fit$model) && all(stats::sd(fit$model$wg_bonus, na.rm = TRUE) == 0)) {
-      fit$model$wg_bonus <- rep(0.01, nrow(fit$model))
-      fit <- suppressWarnings(stats::glm(stats::formula(fit), data = fit$model, family = stats::quasibinomial()))
+    coefs <- stats::coef(fit)
+    has_na_wg <- "wg_bonus" %in% names(coefs) && is.na(coefs[["wg_bonus"]])
+    zero_sd_wg <- "wg_bonus" %in% names(fit$model) && isTRUE(stats::sd(fit$model$wg_bonus, na.rm = TRUE) == 0)
+    if (has_na_wg || zero_sd_wg) {
+      clean_formula <- stats::update(stats::formula(fit), . ~ . - wg_bonus)
+      fit <- stats::glm(clean_formula, data = fit$model, family = stats::binomial(link = "logit"))
       saveRDS(fit, model_out)
     }
   }
