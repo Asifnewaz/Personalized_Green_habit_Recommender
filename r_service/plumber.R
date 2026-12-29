@@ -2,7 +2,7 @@
 # API: r_service/plumber.R
 # Sprint: Sprint 3 (Home Energy Coach - R Analytics Microservice)
 # Description: Thin HTTP transport & JSON serialization layer exposing the
-#              endpoints specified in Proposal Table VI.
+#              endpoints specified in Proposal Table VI and middleware contract.
 # ==============================================================================
 
 library(plumber)
@@ -44,6 +44,9 @@ function(res, n_weeks = 7, horizon_hours = 24, top_n = 5) {
       top_n         = as.integer(top_n)
     )
     res$status <- 200L
+    if (is.list(result) && is.null(result$status)) {
+      result$status <- "ok"
+    }
     return(result)
   }, error = function(e) {
     res$status <- 500L
@@ -60,12 +63,19 @@ function(res) {
     res$status <- 404L
     return(list(status = "unavailable", message = "No forecast snapshot found; run POST /jobs/nightly first."))
   }
+
+  hours_df <- snap$df
+  expected_cols <- c("datetime", "forecast_co2_g", "green_window_id", "window_grid_status")
+  if (is.data.frame(hours_df) && all(expected_cols %in% names(hours_df))) {
+    hours_df <- hours_df %>% select(all_of(expected_cols))
+  }
+
   list(
     status     = "ok",
     issue_time = format(snap$issue_time, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
     expiry     = format(snap$expiry, "%Y-%m-%dT%H:%M:%SZ", tz = "UTC"),
-    is_stale   = snap$is_stale,
-    hours      = snap$df
+    is_stale   = isTRUE(snap$is_stale),
+    hours      = hours_df
   )
 }
 
@@ -73,15 +83,29 @@ function(res) {
 #* @post /recommendations
 #* @serializer unboxedJSON
 function(req, res) {
-  profile <- tryCatch(jsonlite::fromJSON(req$postBody), error = function(e) list())
-  snap    <- read_forecast_snapshot()
+  raw_body <- req$postBody %||% ""
+  profile <- if (nzchar(trimws(raw_body))) {
+    tryCatch(jsonlite::fromJSON(raw_body, simplifyVector = TRUE), error = function(e) list())
+  } else {
+    list()
+  }
+  if (!is.list(profile)) {
+    profile <- list()
+  }
+
+  snap <- read_forecast_snapshot()
 
   # An expired forecast must not drive savings estimates; fall back to defaults
-  use_snapshot <- !is.null(snap) && !snap$is_stale
-  fc_summary <- if (use_snapshot) {
+  use_snapshot <- !is.null(snap) && !isTRUE(snap$is_stale)
+  fc_summary <- if (use_snapshot && is.data.frame(snap$df) && "forecast_co2_g" %in% names(snap$df)) {
+    window_col <- if ("window_3h_avg_g" %in% names(snap$df)) {
+      min(snap$df$window_3h_avg_g, na.rm = TRUE)
+    } else {
+      min(snap$df$forecast_co2_g, na.rm = TRUE)
+    }
     list(
       usual_intensity_g      = mean(snap$df$forecast_co2_g, na.rm = TRUE),
-      best_green_intensity_g = min(snap$df$window_3h_avg_g, na.rm = TRUE)
+      best_green_intensity_g = window_col
     )
   } else {
     list(usual_intensity_g = 420, best_green_intensity_g = 210)
@@ -96,16 +120,40 @@ function(req, res) {
 #* @post /habit-trends
 #* @serializer unboxedJSON
 function(req, res) {
-  body <- tryCatch(jsonlite::fromJSON(req$postBody), error = function(e) NULL)
+  raw_body <- req$postBody %||% ""
+  body <- if (nzchar(trimws(raw_body))) {
+    tryCatch(jsonlite::fromJSON(raw_body, simplifyVector = TRUE), error = function(e) NULL)
+  } else {
+    NULL
+  }
+
   if (is.null(body) || is.null(body$checkins)) {
     res$status <- 400L
     return(list(status = "error", message = "Provide JSON body with 'checkins' array."))
   }
-  checkins_df <- as_tibble(body$checkins) %>%
+
+  checkins_raw <- body$checkins
+  if (length(checkins_raw) == 0 || (is.data.frame(checkins_raw) && nrow(checkins_raw) == 0)) {
+    return(list(status = "ok", trends = list()))
+  }
+
+  checkins_df <- as_tibble(checkins_raw)
+  required_cols <- c("user_id", "habit_id", "week_start", "due_opportunities", "completed_opportunities")
+  if (!all(required_cols %in% names(checkins_df))) {
+    res$status <- 400L
+    return(list(
+      status = "error",
+      message = paste("Missing required checkins fields:", paste(setdiff(required_cols, names(checkins_df)), collapse = ", "))
+    ))
+  }
+
+  checkins_df <- checkins_df %>%
     mutate(week_start = as.Date(week_start))
+
+  trends_out <- evaluate_habit_adherence(checkins_df)
   list(
     status = "ok",
-    trends = evaluate_habit_adherence(checkins_df)
+    trends = if (nrow(trends_out) == 0) list() else trends_out
   )
 }
 
