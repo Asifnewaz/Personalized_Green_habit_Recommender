@@ -65,6 +65,13 @@ def create_app(settings: Settings | None = None, repo: Repository | None = None,
     for router in (auth.router, me.router, wgs.router, public.router):
         app.include_router(router, prefix="/v1")
     app.include_router(internal.router)
+
+    @app.on_event("shutdown")
+    def close_store() -> None:  # writes buffered request metrics and closes database connections
+        close = getattr(ctx.repo, "close", None)
+        if close:
+            close()
+
     return app
 
 

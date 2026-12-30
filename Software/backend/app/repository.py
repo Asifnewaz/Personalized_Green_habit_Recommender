@@ -3,7 +3,7 @@
 The API only talks to `Repository`. Two implementations exist today:
 
 * `InMemoryRepository`  - for tests and demos without a database.
-* `MySQLRepository`     - MySQL / MariaDB (app/db/mysql.py; schema in database_backup/hec_backup.sql).
+* `PostgresRepository`  - PostgreSQL on Neon (app/db/postgres.py; schema in db/migrations/).
 
 Routers and services only see `Repository`, so they do not change with the store.
 Records are plain dicts with JSON-safe values (ISO strings for dates).
@@ -368,12 +368,12 @@ class InMemoryRepository(Repository):
 
 
 def make_repository(settings) -> Repository:
-    """MySQL with the [database] settings of config.ini, or the in-memory store when HEC_STORE=memory."""
+    """PostgreSQL with the [database] url of config.ini, or the in-memory store when HEC_STORE=memory."""
     if settings.store == "memory":
         return InMemoryRepository()
     if not settings.database.configured:
         raise RuntimeError(
-            "Database credentials are missing. Copy config.example.ini to config.ini and fill in [database] "
-            "(or set HEC_STORE=memory to run without a database).")
-    from .db.mysql import MySQLRepository  # PyMySQL is only needed for this store
-    return MySQLRepository(settings.database)
+            "The database connection string is missing. Copy config.example.ini to config.ini and set "
+            "[database] url (or HEC_DATABASE_URL), or set HEC_STORE=memory to run without a database.")
+    from .db.postgres import PostgresRepository  # psycopg is only needed for this store
+    return PostgresRepository(settings.database)

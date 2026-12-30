@@ -11,18 +11,19 @@ Implements the public REST API in [`API_REQUIREMENTS.md`](API_REQUIREMENTS.md) (
 Go", and leaves the choice open (its section 6, question 1). The team already knows Python, and the R contract tests
 in section 6 are planned in `pytest`. To keep the footprint low, run **one** Uvicorn worker, as that document asks.
 
-## Storage: MySQL (XAMPP MariaDB)
+## Storage: PostgreSQL on Neon
 
-The API stores everything in the MySQL database `hec`, whose schema is the backup in
-[`../../database_backup/hec_backup.sql`](../../database_backup/hec_backup.sql) (21 tables plus the seeded habit
-catalogue; see [`DATABASE.md`](DATABASE.md)). **The API does not create tables and does not need a database
-until you give it credentials:** they go in `config.ini` (see [Run](#run)).
+The API stores everything in the Neon PostgreSQL database `neondb` (Frankfurt region). The schema is in
+[`db/migrations/`](db/migrations/): `001_init.sql` (18 tables), `002_backend_additions.sql` (what the API needs on top)
+and `003_grants.sql` (permissions of the `app_api` and `r_batch` roles); see [`DATABASE.md`](DATABASE.md).
+**The API connects as `app_api`, which cannot create tables,** so the migrations run once as the owner role
+(see [Run](#run)).
 
 All storage goes through the `Repository` interface in `app/repository.py`:
 
 | Implementation | Use |
 |---|---|
-| `MySQLRepository` (`app/db/mysql.py`) | The real database, using `[database]` in `config.ini` |
+| `PostgresRepository` (`app/db/postgres.py`) | The real database, using `[database] url` in `config.ini` |
 | `InMemoryRepository` | Tests, and demos with `HEC_STORE=memory` (data is lost on restart) |
 
 ## R stays the analysis tool
@@ -61,45 +62,44 @@ interim value. CO₂ per check-in is R's per-user `est_co2_kg_year` divided by t
 
 ## Run
 
-**1. Database (once).** Start **MySQL Database** in the XAMPP control panel (`/Applications/XAMPP/manager-osx.app`,
-tab *Manage Servers*). If the `hec` database does not exist yet, import the backup (it creates `hec`):
-
-```bash
-cd /Applications/XAMPP/xamppfiles/htdocs/Personalized_Green_habit_Recommender
-/Applications/XAMPP/xamppfiles/bin/mysql -u root < database_backup/hec_backup.sql
-```
-
-or in phpMyAdmin (<http://localhost/phpmyadmin>): **Import** → `hec_backup.sql` → **Go**.
-
-**2. Credentials (once).** Copy the template and fill in your values:
+**1. Database (once per Neon project).** The migrations create tables, so they need the **owner** role. In the Neon
+console open *Connect*, choose the role **neondb_owner** and copy its connection string, then:
 
 ```bash
 cd Software/backend
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements-dev.txt
+python -m app.db setup "postgresql://neondb_owner:<password>@<host>/neondb?sslmode=require&channel_binding=require"
+```
+
+This runs `001` → `002` → `003` (skipping what already ran) and loads the 16 habits from `app/data/habits.json`.
+Don't save the owner string anywhere; the API and R never use it.
+
+**2. Settings (once per machine).** Copy the template and fill in your values:
+
+```bash
 cp config.example.ini config.ini
 ```
 
 | Section | Keys |
 |---|---|
-| `[database]` | `host`, `port`, `user`, `password`, `name`, optional `unix_socket` (XAMPP default: `127.0.0.1`, `3306`, `root`, empty password, `hec`) |
+| `[database]` | `url`: the **pooled** connection string of the `app_api` role (host contains `-pooler`) |
 | `[security]` | `jwt_secret` (long random string), `internal_token` (for the scheduler) |
 | `[r_service]` | `url` of the R plumber service, `timeout_seconds` |
 | `[app]` | `min_app_version`, `login_required` |
 
 `config.ini` is in `.gitignore`, so the password stays on your machine. Environment variables override the file
-(`HEC_DB_HOST`, `HEC_DB_PORT`, `HEC_DB_USER`, `HEC_DB_PASSWORD`, `HEC_DB_NAME`, `HEC_DB_SOCKET`, `HEC_JWT_SECRET`,
-`HEC_INTERNAL_TOKEN`, `HEC_R_SERVICE_URL`, `HEC_R_TIMEOUT_S`, `HEC_MIN_APP_VERSION`, `HEC_LOGIN_REQUIRED`), and
-`HEC_CONFIG=/path/file.ini` points to a different file.
+(`HEC_DATABASE_URL`, `HEC_JWT_SECRET`, `HEC_INTERNAL_TOKEN`, `HEC_R_SERVICE_URL`, `HEC_R_TIMEOUT_S`,
+`HEC_MIN_APP_VERSION`, `HEC_LOGIN_REQUIRED`), and `HEC_CONFIG=/path/file.ini` points to a different file.
 
 **3. Start the API.**
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-dev.txt
-python -m app.db check        # tests the credentials and lists any missing table
+python -m app.db check        # connects as app_api, lists any missing table and counts the habits
 uvicorn app.main:app --reload
 ```
 
-Open <http://localhost:8000/docs>. Without `[database]` credentials the API refuses to start and says what is missing;
+Open <http://localhost:8000/docs>. Without `[database] url` the API refuses to start and says what is missing;
 `HEC_STORE=memory uvicorn app.main:app` runs it without a database.
 
 ## Test
@@ -109,15 +109,18 @@ pytest
 ```
 
 The tests use the in-memory store and a fake R service that returns payloads in the same shape as `plumber.R`;
-they never read `config.ini`. To run the whole suite against MySQL too, load the backup into a **separate** test
-database (its rows are deleted before each test) and name it:
+they never read `config.ini`. To run the whole suite against PostgreSQL too, use a **separate** test database (its
+rows are deleted before each test; never the real `neondb`). With a local PostgreSQL, or a Neon branch:
 
 ```bash
-sed 's/`hec`/`hec_test`/g' ../../database_backup/hec_backup.sql | /Applications/XAMPP/xamppfiles/bin/mysql -u root
-HEC_TEST_DB_NAME=hec_test pytest      # also HEC_TEST_DB_HOST/PORT/USER/PASSWORD/SOCKET
+createdb hec_test
+python -m app.db setup "postgresql://localhost/hec_test"
+HEC_TEST_DATABASE_URL="postgresql://localhost/hec_test" pytest
 ```
 
-A contract test against a running R container (section 6) is still to do.
+On a local database without the `app_api` and `r_batch` roles, create them first (`CREATE ROLE app_api; CREATE ROLE
+r_batch;`), because `003_grants.sql` grants to them. A contract test against a running R container (section 6) is
+still to do.
 
 ## Not done yet
 

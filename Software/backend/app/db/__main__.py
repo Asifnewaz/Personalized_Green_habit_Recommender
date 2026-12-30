@@ -1,37 +1,71 @@
-"""python -m app.db check  - connect with the [database] settings in config.ini and check the schema."""
+"""Database commands.
+
+    python -m app.db check               connect as app_api ([database] url in config.ini) and check the schema
+    python -m app.db setup "<owner url>" once, as neondb_owner: run the migrations and grants, then seed habits
+    python -m app.db seed                insert or update the habit catalogue (as app_api)
+"""
 
 import sys
 
+import psycopg
+
 from ..config import Settings
-from . import EXPECTED_TABLES, connect
+from . import EXPECTED_TABLES, connect, existing_tables, migrate, seed_habits
+
+
+def _redact(url: str) -> str:
+    """postgresql://user:secret@host/db -> postgresql://user:***@host/db"""
+    head, sep, tail = url.partition("@")
+    if not sep or ":" not in head.split("//", 1)[-1]:
+        return url
+    scheme_user, _, _ = head.rpartition(":")
+    return f"{scheme_user}:***@{tail}"
+
+
+def check(url: str) -> int:
+    with connect(url) as conn:
+        user, version = conn.execute("SELECT current_user, current_setting('server_version')").fetchone()
+        tables = existing_tables(conn)
+        missing = sorted(EXPECTED_TABLES - tables)
+        habits = conn.execute("SELECT count(*) FROM habits").fetchone()[0] if "habits" in tables else 0
+    print(f"Connected to {_redact(url)} as {user} (PostgreSQL {version}).")
+    if missing:
+        print("Missing tables: " + ", ".join(missing))
+        print('Run once as the owner role:  python -m app.db setup "<neondb_owner connection string>"')
+        return 1
+    print(f"All {len(EXPECTED_TABLES)} tables found, {habits} habits in the catalogue.")
+    if habits == 0:
+        print("The habit catalogue is empty. Run:  python -m app.db seed")
+        return 1
+    return 0
 
 
 def main(argv: list[str]) -> int:
-    db = Settings().database
-    if argv != ["check"]:
+    if not argv or argv[0] not in ("check", "setup", "seed"):
         print(__doc__)
         return 2
-    if not db.configured:
-        print("Fill in [database] user and name in config.ini (copy config.example.ini) first.")
+    url = Settings().database.url
+    if argv[0] == "setup":
+        if len(argv) != 2:
+            print('Usage: python -m app.db setup "<neondb_owner connection string>"')
+            return 2
+        print("Running migrations as the owner role:")
+        migrate(argv[1])
+        with connect(argv[1]) as conn:
+            print(f"Seeded {seed_habits(conn)} habits.")
+        return 0
+    if not url:
+        print("Set [database] url in config.ini (copy config.example.ini) or HEC_DATABASE_URL first.")
         return 2
-    conn = connect(db)
     try:
-        with conn.cursor() as cur:
-            cur.execute("SELECT table_name FROM information_schema.tables WHERE table_schema = %s", (db.name,))
-            tables = {row[0] for row in cur.fetchall()}
-            missing = sorted(EXPECTED_TABLES - tables)
-            habits = 0
-            if "habits" in tables:
-                cur.execute("SELECT COUNT(*) FROM habits")
-                habits = cur.fetchone()[0]
-    finally:
-        conn.close()
-    print(f"Connected to {db.name} on {db.unix_socket or f'{db.host}:{db.port}'} as {db.user}.")
-    if missing:
-        print("Missing tables: " + ", ".join(missing) + ". Import database_backup/hec_backup.sql.")
+        if argv[0] == "seed":
+            with connect(url) as conn:
+                print(f"Seeded {seed_habits(conn)} habits.")
+            return 0
+        return check(url)
+    except psycopg.OperationalError as exc:
+        print(f"Could not connect to {_redact(url)}: {exc}")
         return 1
-    print(f"All {len(EXPECTED_TABLES)} tables found, {habits} habits in the catalogue.")
-    return 0
 
 
 if __name__ == "__main__":

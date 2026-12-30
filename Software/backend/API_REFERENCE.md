@@ -9,7 +9,7 @@ All examples below were produced by the real code with a test R service, so fiel
 
 ## How to run
 
-Start MySQL in the XAMPP control panel, import `database_backup/hec_backup.sql`, and put the credentials in `config.ini` first (see [`README.md`](README.md#run)).
+Set up the Neon database once and put the `app_api` connection string in `config.ini` first (see [`README.md`](README.md#run)).
 
 ```bash
 cd your folder path
@@ -172,7 +172,7 @@ Response (same shape for login and refresh):
   "access_token": "eyJhbGciOiJIUzI1NiIs…",
   "refresh_token": "o136fGBp-KC-NLx1gjPb…",
   "expires_in": 900,
-  "user": { "id": "u_461d1562da251e36", "name": "Lena", "has_profile": false, "wg_id": null }
+  "user": { "id": "5c0f2d1e-8a7b-4c3d-9e1f-2a3b4c5d6e7f", "name": "Lena", "has_profile": false, "wg_id": null }
 }
 ```
 
@@ -195,7 +195,7 @@ Body: `{ "refresh_token": "…" }`.
 
 ```json
 {
-  "id": "u_461d1562da251e36", "name": "Lena", "email": "lena@example.com",
+  "id": "5c0f2d1e-8a7b-4c3d-9e1f-2a3b4c5d6e7f", "name": "Lena", "email": "lena@example.com",
   "has_profile": false, "wg": null,
   "settings": { "share_progress_with_wg": true, "improve_recommendations": false, "reminders": true }
 }
@@ -473,12 +473,12 @@ Overview:
 
 ```json
 {
-  "id": "wg_7d2fac03…", "name": "Sonnenhof", "invite_code": "WOLKE-84",
-  "members": [{ "id": "u_461d…", "name": "Lena", "avatar_color": "green_soft", "is_me": true }],
+  "id": "9b1e4f2a-…", "name": "Sonnenhof", "invite_code": "WOLKE-84",
+  "members": [{ "id": "5c0f2d1e-…", "name": "Lena", "avatar_color": "green_soft", "is_me": true }],
   "challenge": {
     "month": "2026-11", "ends_on": "2026-11-30", "days_left": 6,
     "habit_code": "H01", "title": "30 loads in green hours", "goal": 30, "total": 1,
-    "contributions": [{ "member_id": "u_461d…", "count": 1 }]
+    "contributions": [{ "member_id": "5c0f2d1e-…", "count": 1 }]
   },
   "agreement": { "code": "H22", "rules": [], "signed_by": [] }
 }
@@ -555,7 +555,7 @@ Overview:
 R (branch `Feature/Sprint3-R-Analytics-Engine`, `r_service/plumber.R`, port 8001) does **all** data analysis. The API never fits or scores a model; it sends data to R, stores what R returns, and serves it.
 
 ```
-iOS app ──▶ FastAPI /v1 ──▶ Repository (MySQL; in memory for tests)
+iOS app ──▶ FastAPI /v1 ──▶ Repository (PostgreSQL on Neon; in memory for tests)
                  │
                  ├─ sync, only on PUT /me/profile ──▶ R POST /recommendations
                  └─ scheduled jobs ──────────────────▶ R POST /jobs/nightly, GET /green-hours, POST /habit-trends
@@ -615,9 +615,10 @@ The same jobs can be run from the command line: `python -m app.jobs grid` or `py
 
 ## 8. Storage
 
-All data is stored in the **MySQL** database `hec` (XAMPP MariaDB); schema: [`DATABASE.md`](DATABASE.md), created from
-`database_backup/hec_backup.sql`. Credentials come from `config.ini`. The API uses one `Repository` interface, so the
-tests run the same endpoints against an in-memory store. Request metrics are kept in memory only.
+All data is stored in **PostgreSQL on Neon** (`neondb`, Frankfurt); schema: [`DATABASE.md`](DATABASE.md) and
+`db/migrations/`. The API connects as the `app_api` role with the connection string in `config.ini`. It uses one
+`Repository` interface, so the tests run the same endpoints against an in-memory store or a PostgreSQL test
+database. Request metrics are buffered and written to `api_metrics` in batches. User and WG ids are UUIDs.
 
 ---
 

@@ -4,7 +4,7 @@ Values come from config.ini (copy config.example.ini and fill it in). Environmen
 variables override the file, which is useful for tests and deployment:
 
     file key                    environment variable
-    [database] host/port/...    HEC_DB_HOST, HEC_DB_PORT, HEC_DB_USER, HEC_DB_PASSWORD, HEC_DB_NAME, HEC_DB_SOCKET
+    [database] url              HEC_DATABASE_URL   (PostgreSQL connection string of the app_api role)
     [security] jwt_secret       HEC_JWT_SECRET
     [security] internal_token   HEC_INTERNAL_TOKEN
     [r_service] url             HEC_R_SERVICE_URL
@@ -33,7 +33,7 @@ def berlin_now() -> datetime:
 
 
 def _load_ini() -> configparser.ConfigParser:
-    parser = configparser.ConfigParser()
+    parser = configparser.ConfigParser(interpolation=None)  # values such as connection strings are literal
     path = Path(os.getenv("HEC_CONFIG", DEFAULT_CONFIG))
     if path.exists():
         parser.read(path, encoding="utf-8")
@@ -57,23 +57,20 @@ def _secret(env: str, key: str) -> str:
 
 @dataclass
 class DatabaseSettings:
-    host: str = field(default_factory=lambda: _get("HEC_DB_HOST", "database", "host", "127.0.0.1"))
-    port: int = field(default_factory=lambda: int(_get("HEC_DB_PORT", "database", "port", "3306") or 3306))
-    user: str = field(default_factory=lambda: _get("HEC_DB_USER", "database", "user"))
-    password: str = field(default_factory=lambda: _get("HEC_DB_PASSWORD", "database", "password"))
-    name: str = field(default_factory=lambda: _get("HEC_DB_NAME", "database", "name"))
-    unix_socket: str = field(default_factory=lambda: _get("HEC_DB_SOCKET", "database", "unix_socket"))
+    # PostgreSQL connection string, e.g. the Neon "app_api" string:
+    # postgresql://app_api:<password>@<host>/neondb?sslmode=require&channel_binding=require
+    url: str = field(default_factory=lambda: _get("HEC_DATABASE_URL", "database", "url").strip('"\''))
 
     @property
     def configured(self) -> bool:
-        return bool(self.user and self.name)
+        return self.url.startswith(("postgresql://", "postgres://"))
 
 
 @dataclass
 class Settings:
     database: DatabaseSettings = field(default_factory=DatabaseSettings)
-    # "mysql" (default, uses [database]) or "memory" (no database: demos and tests only, data is lost on restart).
-    store: str = field(default_factory=lambda: os.getenv("HEC_STORE", "mysql"))
+    # "postgres" (default, uses [database] url) or "memory" (no database: demos and tests only, data is lost on restart).
+    store: str = field(default_factory=lambda: os.getenv("HEC_STORE", "postgres"))
     # A random JWT secret is used if none is set, so tokens then do not survive a restart.
     jwt_secret: str = field(default_factory=lambda: _secret("HEC_JWT_SECRET", "jwt_secret") or secrets.token_hex(32))
     # Empty disables the internal job endpoints.
