@@ -33,11 +33,11 @@ final class GreenHoursViewController: FormScreenViewController {
             ))
         })
 
-        setContent([
-            head, window, CardView(content: chart),
-            StyledLabel.section(String(localized: "Your timing habits", comment: "Green Hours section")),
-            habits,
-        ])
+        var blocks: [UIView] = [head, window, CardView(content: chart)]
+        if !viewModel.forecast.suggestions.isEmpty {
+            blocks += [StyledLabel.section(String(localized: "Your timing habits", comment: "Green Hours section")), habits]
+        }
+        setContent(blocks)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -62,7 +62,9 @@ final class GridForecastChartView: UIView {
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
 
-        let grams = viewModel.forecast.gramsPerKWh
+        // Hours without a forecast get no bar. Very dirty days stretch the scale.
+        let grams = viewModel.forecast.gramsPerKWh.map { $0 ?? 0 }
+        let scaleMax = max(Metrics.scaleMax, Double(grams.max() ?? 0))
         let columns: [UIView] = grams.indices.map { hour in
             let column = UIView()
             let bar = UIView()
@@ -75,7 +77,7 @@ final class GridForecastChartView: UIView {
                 bar.leadingAnchor.constraint(equalTo: column.leadingAnchor),
                 bar.trailingAnchor.constraint(equalTo: column.trailingAnchor),
                 bar.bottomAnchor.constraint(equalTo: column.bottomAnchor),
-                bar.heightAnchor.constraint(equalToConstant: Metrics.chartHeight * min(Double(grams[hour]) / Metrics.scaleMax, 1)),
+                bar.heightAnchor.constraint(equalToConstant: Metrics.chartHeight * CGFloat(Double(grams[hour]) / scaleMax)),
             ])
             bars.append(bar)
             return column
@@ -130,7 +132,7 @@ final class GridForecastChartView: UIView {
         switch intensity {
         case .window: AppColor.green
         case .clean: AppColor.greenSoft
-        case .medium: AppColor.ink3
+        case .medium, .unknown: AppColor.ink3
         case .high: AppColor.orange
         }
     }

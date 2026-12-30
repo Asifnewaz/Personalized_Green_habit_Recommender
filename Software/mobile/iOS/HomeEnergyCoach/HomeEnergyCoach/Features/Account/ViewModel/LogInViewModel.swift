@@ -11,16 +11,7 @@ struct LogInForm: Equatable, Sendable {
 final class LogInViewModel {
     var form = LogInForm()
 
-    /// When `false`, "Log in" is always enabled and the fields are optional.
-    /// TODO: Default to `true` once the account API exists — until then login is skipped.
-    let requiresCredentials: Bool
-
-    init(requiresCredentials: Bool = false) {
-        self.requiresCredentials = requiresCredentials
-    }
-
     var canSubmit: Bool {
-        guard requiresCredentials else { return true }
-        return EmailValidator.isValid(form.email) && !form.password.isEmpty
+        EmailValidator.isValid(form.email) && !form.password.isEmpty
     }
 }

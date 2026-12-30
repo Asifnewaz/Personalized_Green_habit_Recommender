@@ -22,6 +22,14 @@ final class AppButton: UIButton {
         didSet { setNeedsUpdateConfiguration() }
     }
 
+    /// Shows a spinner and ignores taps while a request is running.
+    var isLoading = false {
+        didSet {
+            isUserInteractionEnabled = !isLoading
+            setNeedsUpdateConfiguration()
+        }
+    }
+
     init(kind: Kind = .primary, title: String) {
         self.kind = kind
         self.title = title
@@ -60,6 +68,8 @@ final class AppButton: UIButton {
             case .ghost, .destructiveGhost:
                 config.background.backgroundColor = button.isHighlighted ? AppColor.line.withAlphaComponent(0.4) : .clear
             }
+            config.showsActivityIndicator = button.isLoading
+            config.imagePadding = 8
             config.attributedTitle = AttributedString(
                 TextStyle.headline.attributedString(
                     button.title,

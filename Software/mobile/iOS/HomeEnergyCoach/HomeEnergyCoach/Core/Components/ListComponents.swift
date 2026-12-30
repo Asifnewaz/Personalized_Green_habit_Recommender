@@ -187,11 +187,6 @@ final class StatTileView: UIControl {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
-    /// Updates the big value (e.g. after the underlying data changes).
-    func setValue(_ value: String) {
-        valueLabel.content = value
-    }
-
     private func applyStyle() {
         backgroundColor = isEmphasized ? AppColor.brand : AppColor.card
         valueLabel.styledColor = isEmphasized ? (emphasizedValueColor ?? AppColor.onInk) : AppColor.ink

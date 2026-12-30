@@ -14,7 +14,7 @@ Home Energy Coach helps people in shared flats (German "WG") build energy-saving
 A short questionnaire estimates the household's energy profile. The app then recommends one habit at a time,
 tracks check-ins and habit strength, and shows "Green Hours" (times when grid electricity is cleanest, from public SMARD data).
 It also has a shared WG challenge, an impact summary and a transparent data & privacy page.
-Recommendations will come from an R backend (k-means clustering, recommenderlab, arules, time-series forecasting). That backend does not exist yet.
+Recommendations and forecasts come from an R service, which the app reaches only through the FastAPI backend in `Software/backend`.
 
 ## 2. Source of truth: Figma
 
@@ -58,7 +58,7 @@ Intro carousel (I1–I3)
 
 Welcome (A1)
    ├─ "Get started" → Create account (A2) ─ submit ─┐
-   └─ "Log in"      → Log in (A3) ──────── submit ──┤   (login is skipped for now, see §8)
+   └─ "Log in"      → Log in (A3) ──────── submit ──┤   (users who already answered skip to Home)
                                                     ▼
                    Questionnaire O1 → O2 → O3 → O4 → O5 → O6 → O7 "Start my plan"
                                                     ▼
@@ -68,13 +68,15 @@ Welcome (A1)
 
 Pushed from inside the tabs:
 - **Home:** habit card → Habit (03); green-window card → Green Hours tab; "Next" → Plan tab.
-- **Plan:** "See all habits" → Habit catalogue (05). In the catalogue, H01 → Habit (03).
+- **Plan:** "See all habits" → Habit catalogue (05). In the catalogue, habits in the plan → Habit (03).
 - **Impact:**
   - "Data & privacy" → 09; "Green software" → 10.
   - The "x/6 one-time actions" tile → Quick wins (06). The design has no entry point for Quick wins, so this one was chosen.
 - **Quick wins:** the H22 row ("WG energy agreement") → WG tab.
 - **Habit:** "Check in today" → Home tab.
-- **Data & privacy:** "Delete account" → confirmation → back to Welcome.
+- **WG:** users without a WG see `JoinWGViewController` (join with a code or create one; not in Figma).
+- **Data & privacy:** "Log out" → Welcome. "Delete account" → confirmation → back to Welcome.
+- **Launch:** a remembered session opens Home (or the questionnaire, if it was never finished).
 
 ## 4. iOS project facts
 
@@ -109,7 +111,7 @@ The values are:
 - Questionnaire: `setup`, `hotwater`, `heating`, `appliances`, `week`, `focus`, `plan`.
 - Main app: `home`, `planTab`, `habit`, `greenHours`, `catalogue`, `quickWins`, `wg`, `impact`, `privacy`, `greenSoftware`.
 
-See `App/AppCoordinator.startDebugScreen`.
+Deep links show sample data and need no server. See `App/AppCoordinator.startDebugScreen`.
 
 ## 5. Architecture
 
@@ -121,7 +123,8 @@ HomeEnergyCoach/
 ├── Core/
 │   ├── DesignSystem/     AppColor, TextStyle, Spacing + CornerRadius, EntranceAnimation
 │   ├── Components/       Reusable views (buttons, fields, chips, cards, list rows, progress…)
-│   └── Scaffold/         FormScreenViewController (base class for almost every screen)
+│   ├── Networking/       APIClient, SessionStore (Keychain), APIModels (wire format), APIMapping, HomeHours
+│   └── Scaffold/         FormScreenViewController (base class for almost every screen), RemoteScreenViewController (loading/error)
 ├── Features/<Feature>/
 │   ├── Model/            Plain value types (structs/enums, Sendable), sample data, protocols for services
 │   ├── ViewModel/        @MainActor final classes: state + validation + formatting, no UIKit views
@@ -148,13 +151,14 @@ The features are:
   - `swapRoot` cross-dissolves the window root when entering or leaving the main app.
 - `PlanSetupCoordinator`:
   - Pushes O1–O7, carrying a `PlanSetupDraft` (all questionnaire answers) from step to step.
-  - Builds the plan through `PlanRecommending`, currently `StubPlanRecommender`.
+  - Builds the plan through `PlanRecommending`: `RemotePlanRecommender` (`PUT /me/profile`), or `StubPlanRecommender` for deep links and tests.
   - Calls `onFinish(draft, summary)` when the questionnaire is complete.
 - `MainCoordinator`:
   - Five tabs, each with its own `AppNavigationController`.
   - `enum Route` and `open(_:)` for deep links.
-  - Owns the shared state: `QuickWinsViewModel` and `PrivacySettingsStoring`.
-  - Calls `onSignOut` when the account is deleted.
+  - Loads and saves everything through `MainAppDataProviding`: `RemoteMainAppData` (API) or `SampleMainAppData` (Figma samples).
+  - Wraps each screen in a `RemoteScreenViewController`, which re-reads the content whenever the screen appears.
+  - Calls `onLogOut` and `onAccountDeleted`.
 
 **Screen pattern** (copy this for new screens):
 
@@ -285,23 +289,27 @@ The building blocks in `ListComponents.swift` are:
 - **Green Hours rules** (`GreenHoursViewModel`):
   - An hour is **clean** at ≤ 260 g and **high** at ≥ 345 g; anything in between is medium. Hours inside the recommended window count as "window".
   - The summary's figure is the window mean rounded **down** to the nearest 10 g.
-- **Privacy settings** (`PrivacySettings`, Codable, stored in UserDefaults):
+- **Privacy settings** (`PrivacySettings`, stored with the account, `/me/settings`):
   - `shareProgressWithWG` = true
   - `improveRecommendations` = **false** (opt-in)
   - `reminders` = true
 
-## 8. Current state, stubs and TODOs
+## 8. Backend connection, current state and TODOs
 
-- **Login is skipped:**
-  - `LogInViewModel(requiresCredentials: false)` keeps "Log in" always enabled.
-  - Log in and Face ID both run the questionnaire, then open Home.
-  - Once an account API exists, default `requiresCredentials` to `true` and send returning users straight to Home.
-- **No backend yet.** Every number in the main app is `.sample` data, and each spot is marked `// TODO:`.
-  - Plan generation uses `StubPlanRecommender`.
-  - Export only covers local settings.
-  - Delete account doesn't call an API.
-- **Forgot password** opens `ComingSoonViewController`, because no design exists for it.
-- **Persistence:** only the privacy settings are saved. Plan start/dismiss, check-ins and quick wins live in memory.
+- **Server address:** `HECAPIBaseURL` in `Info.plist` (the deployed backend, `https://92-6-218-84.sslip.io`).
+  In DEBUG builds the launch argument `-apiBaseURL http://<address>:8000` overrides it, e.g. `http://127.0.0.1:8000` for a backend on the same Mac as the Simulator.
+  Plain `http` works only for local addresses; a deployed server needs `https`.
+- **Tokens:** the access token stays in memory. The refresh token goes to the Keychain after sign-up, or after log-in with "Remember me".
+  `APIClient` renews an expired access token once and shares that refresh between parallel requests, because refresh tokens rotate.
+- **Home hours** stay on the phone (`HomeHoursStore`) unless the user shares check-ins. The green window is then computed in `GreenWindow`.
+- **Values R doesn't provide yet** arrive as `null` and their UI is hidden: user type, footprint, habit impact, before/after effect, comparisons.
+- **Contract tests:** `APIFixtures.swift` holds answers recorded from the backend. Record them again when the API changes.
+
+Open items:
+- **Forgot password** opens `ComingSoonViewController`: there is no design, and the API answers `501`.
+- **Face ID** is hidden on Log in, because remembered users go straight to Home.
+- **Not in Figma, built from existing components:** WG rules (edit, sign), new invite code, leave WG, undo check-in, log out.
+- **Not built:** offline check-in queue, local green-window notifications.
 
 Search with `grep -rn "TODO" iOS/HomeEnergyCoach/HomeEnergyCoach` to find the open items.
 

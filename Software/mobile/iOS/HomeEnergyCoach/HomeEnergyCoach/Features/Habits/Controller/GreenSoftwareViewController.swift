@@ -4,20 +4,23 @@ import UIKit
 final class GreenSoftwareViewController: FormScreenViewController {
     private let report: GreenSoftwareReport
 
-    init(report: GreenSoftwareReport = .sample) {
+    init(report: GreenSoftwareReport) {
         self.report = report
         super.init(navigationTitle: String(localized: "Green software", comment: "Green software nav title"))
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let formatter = Self.energyFormatter
+        // Energy per day needs the sprint measurements; the metrics are measured live by the server.
+        let headline = report.sprints.isEmpty
+            ? HeadlineView(
+                title: String(localized: "Measured on our server", comment: "Green software headline without sprint data"),
+                subtitle: String(localized: "Typical values per request since the last restart.", comment: "Green software note without sprint data")
+            )
+            : HeadlineView(title: String(localized: "\(Self.energyFormatter(report.latestWattHours)) per day of use", comment: "Green software headline"))
         let head = UIView.stack([
             StyledLabel.section(String(localized: "How green is this app?", comment: "Green software eyebrow")),
-            HeadlineView(
-                title: String(localized: "\(formatter(report.latestWattHours)) per day of use", comment: "Green software headline"),
-                subtitle: String(localized: "Placeholder values until we measure the first prototype.", comment: "Green software note")
-            ),
+            headline,
         ], spacing: 8)
 
         let changes = UIView.stack(report.changes.map { change in
@@ -30,10 +33,10 @@ final class GreenSoftwareViewController: FormScreenViewController {
             return row
         }, spacing: 10)
 
-        setContent([
-            head,
-            makeSprintChart(),
-            DividedListCard(rows: report.metrics.map(makeMetricRow)),
+        var blocks: [UIView] = [head]
+        if !report.sprints.isEmpty { blocks.append(makeSprintChart()) }
+        if !report.metrics.isEmpty { blocks.append(DividedListCard(rows: report.metrics.map(makeMetricRow))) }
+        setContent(blocks + [
             StyledLabel.section(String(localized: "What we changed", comment: "Green software section")),
             changes,
         ])
@@ -81,11 +84,14 @@ final class GreenSoftwareViewController: FormScreenViewController {
         let value = StyledLabel.make(metric.value, style: .bodyStrong, lines: 1)
         value.setContentHuggingPriority(.required, for: .horizontal)
         value.setContentCompressionResistancePriority(.required, for: .horizontal)
-        let change = TagView(text: metric.change, textColor: AppColor.green, backgroundColor: AppColor.greenSoft)
+        var views: [UIView] = [icon, title, value]
+        if let change = metric.change {
+            views.append(TagView(text: change, textColor: AppColor.green, backgroundColor: AppColor.greenSoft))
+        }
 
-        let row = UIView.stack([icon, title, value, change], axis: .horizontal, spacing: 12, alignment: .center)
+        let row = UIView.stack(views, axis: .horizontal, spacing: 12, alignment: .center)
         row.isAccessibilityElement = true
-        row.accessibilityLabel = "\(metric.title): \(metric.value), \(metric.change)"
+        row.accessibilityLabel = ["\(metric.title): \(metric.value)", metric.change].compactMap { $0 }.joined(separator: ", ")
         return ListRow(content: row)
     }
 

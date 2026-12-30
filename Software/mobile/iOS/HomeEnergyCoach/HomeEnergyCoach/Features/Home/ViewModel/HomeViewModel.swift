@@ -29,7 +29,10 @@ final class HomeViewModel {
     var avatarInitial: String { dashboard.userName.first.map { String($0).uppercased() } ?? "" }
 
     var weekTitle: String {
-        String(localized: "This week · WG \(dashboard.wgName)", comment: "Weekly card title")
+        guard let wgName = dashboard.wgName else {
+            return String(localized: "This week", comment: "Weekly card title without a WG")
+        }
+        return String(localized: "This week · WG \(wgName)", comment: "Weekly card title")
     }
 
     /// e.g. "−4.1" with a typographic minus.
@@ -42,9 +45,10 @@ final class HomeViewModel {
         return formatter.string(from: NSNumber(value: dashboard.weeklyChangeKg)) ?? ""
     }
 
-    /// e.g. "+18% vs last week".
-    var trendText: String {
-        let percent = Int((dashboard.improvementVsLastWeek * 100).rounded())
+    /// e.g. "+18% vs last week". `nil` when there is nothing to compare with.
+    var trendText: String? {
+        guard let improvement = dashboard.improvementVsLastWeek else { return nil }
+        let percent = Int((improvement * 100).rounded())
         let sign = percent >= 0 ? "+" : "−"
         return String(localized: "\(sign)\(abs(percent))% vs last week", comment: "Weekly trend tag")
     }
@@ -75,15 +79,21 @@ final class HomeViewModel {
     }
 
     var greenWindowSubtitle: String? {
-        dashboard.greenWindow.map {
-            String(localized: "Good time for \($0.habitCode) · \($0.habitShortName)", comment: "Green window card subtitle")
+        dashboard.greenWindow.map { window in
+            if let code = window.habitCode, let name = window.habitShortName {
+                return String(localized: "Good time for \(code) · \(name)", comment: "Green window card subtitle")
+            }
+            return [window.startsAt, window.endsAt].compactMap { $0 }.joined(separator: "–")
         }
     }
 
     var habitStatusText: String? {
-        dashboard.habitInProgress.map {
-            let percent = Int(($0.automaticity * 100).rounded())
-            return String(localized: "Day \($0.day) · \(percent)% automatic", comment: "Habit progress status")
+        dashboard.habitInProgress.map { habit in
+            guard let automaticity = habit.automaticity else {
+                return String(localized: "Day \(habit.day)", comment: "Habit progress status before the first analysis")
+            }
+            let percent = Int((automaticity * 100).rounded())
+            return String(localized: "Day \(habit.day) · \(percent)% automatic", comment: "Habit progress status")
         }
     }
 

@@ -3,7 +3,7 @@ import UIKit
 @MainActor
 protocol HomeViewControllerDelegate: AnyObject {
     func homeViewControllerDidSelectGreenWindow(_ controller: HomeViewController)
-    func homeViewControllerDidSelectHabitInProgress(_ controller: HomeViewController)
+    func homeViewController(_ controller: HomeViewController, didSelectHabitInProgress code: String)
     func homeViewControllerDidSelectNextHabit(_ controller: HomeViewController)
 }
 
@@ -44,7 +44,7 @@ final class HomeViewController: FormScreenViewController {
             let card = HabitProgressCardView(habit: habit, status: status, typical: typical)
             card.addAction(UIAction { [weak self] _ in
                 guard let self else { return }
-                delegate?.homeViewControllerDidSelectHabitInProgress(self)
+                delegate?.homeViewController(self, didSelectHabitInProgress: habit.code)
             }, for: .touchUpInside)
             habitCard = card
             blocks.append(card)

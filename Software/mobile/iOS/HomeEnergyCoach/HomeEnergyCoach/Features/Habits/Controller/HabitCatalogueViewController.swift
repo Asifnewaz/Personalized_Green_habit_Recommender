@@ -5,7 +5,7 @@ final class HabitCatalogueViewController: FormScreenViewController {
     /// Called when a habit with a detail screen is tapped.
     var onSelectHabit: ((Habit) -> Void)?
     /// Habits that have a detail screen (currently in progress).
-    var habitsWithDetail: Set<String> = ["H01"]
+    var habitsWithDetail: Set<String> = []
 
     private let viewModel: HabitCatalogueViewModel
     private var categoryTiles: [HabitCategory: StatTileView] = [:]
@@ -15,7 +15,7 @@ final class HabitCatalogueViewController: FormScreenViewController {
     )
     private let listContainer = UIView.stack([])
 
-    init(viewModel: HabitCatalogueViewModel = HabitCatalogueViewModel()) {
+    init(viewModel: HabitCatalogueViewModel) {
         self.viewModel = viewModel
         super.init(navigationTitle: String(localized: "Habit catalogue", comment: "Catalogue nav title"))
     }

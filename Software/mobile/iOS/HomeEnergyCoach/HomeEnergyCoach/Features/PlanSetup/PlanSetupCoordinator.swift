@@ -13,17 +13,14 @@ final class PlanSetupCoordinator {
     private let navigationController: UINavigationController
     private let recommender: PlanRecommending
     private(set) var draft = PlanSetupDraft()
+    private var plan: PlanSummary?
 
-    init(navigationController: UINavigationController, recommender: PlanRecommending = StubPlanRecommender()) {
+    init(navigationController: UINavigationController, recommender: PlanRecommending) {
         self.navigationController = navigationController
         self.recommender = recommender
     }
 
-    func start(animated: Bool = true) {
-        navigationController.pushViewController(makeViewController(for: .yourHome), animated: animated)
-    }
-
-    /// Screens for every step up to and including `step` (debug deep links).
+    /// Screens for every step up to and including `step`: just the first one normally, more for debug deep links.
     func viewControllers(through step: Step) -> [UIViewController] {
         let steps = Step.allCases
         guard let last = steps.firstIndex(of: step) else { return [] }
@@ -40,7 +37,8 @@ final class PlanSetupCoordinator {
         case .yourWeek: controller = YourWeekViewController(viewModel: YourWeekViewModel(draft: draft))
         case .yourFocus: controller = YourFocusViewController(viewModel: YourFocusViewModel(draft: draft))
         case .plan:
-            let plan = recommender.makePlan(from: draft)
+            // `advance` loads the plan first; only debug deep links get here without one.
+            let plan = self.plan ?? StubPlanRecommender().makePlan(from: draft)
             let summary = YourPlanViewController(plan: plan)
             summary.onStart = { [weak self] in
                 guard let self else { return }
@@ -50,17 +48,41 @@ final class PlanSetupCoordinator {
         }
 
         if let stepController = controller as? PlanSetupStepViewController {
-            stepController.onContinue = { [weak self] draft in
-                self?.advance(from: step, with: draft)
+            stepController.onContinue = { [weak self, weak stepController] draft in
+                guard let self, let stepController else { return }
+                advance(from: step, with: draft, on: stepController)
             }
         }
         return controller
     }
 
-    private func advance(from step: Step, with draft: PlanSetupDraft) {
+    private func advance(from step: Step, with draft: PlanSetupDraft, on controller: PlanSetupStepViewController) {
         self.draft = draft
         let steps = Step.allCases
         guard let index = steps.firstIndex(of: step), index + 1 < steps.count else { return }
-        navigationController.pushViewController(makeViewController(for: steps[index + 1]), animated: true)
+        let next = steps[index + 1]
+        guard next == .plan else {
+            navigationController.pushViewController(makeViewController(for: next), animated: true)
+            return
+        }
+        loadPlan(from: controller)
+    }
+
+    /// Sends the answers and opens the summary once the backend has ranked the habits.
+    private func loadPlan(from controller: PlanSetupStepViewController) {
+        controller.continueButton.isLoading = true
+        Task { [weak self, weak controller, draft = self.draft, recommender = self.recommender] in
+            do {
+                let plan = try await recommender.makePlan(from: draft)
+                controller?.continueButton.isLoading = false
+                // The user may have gone back in the meantime.
+                guard let self, let controller, navigationController.topViewController === controller else { return }
+                self.plan = plan
+                navigationController.pushViewController(makeViewController(for: .plan), animated: true)
+            } catch {
+                controller?.continueButton.isLoading = false
+                controller?.presentError(error)
+            }
+        }
     }
 }

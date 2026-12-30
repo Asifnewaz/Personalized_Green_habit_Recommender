@@ -2,27 +2,68 @@ import UIKit
 
 /// Owns the window and routes between the top-level flows:
 /// intro → welcome/account → plan setup → main app (tabs).
+/// Remembered users skip straight to the main app.
 @MainActor
 final class AppCoordinator {
     private let window: UIWindow
     private let navigationController = AppNavigationController()
     private var planSetupCoordinator: PlanSetupCoordinator?
     private var mainCoordinator: MainCoordinator?
-    /// First name from sign-up, used to greet the user on Home.
-    private var userName: String?
 
-    init(window: UIWindow) {
+    private let client: APIClient
+    private let account: AccountService
+    private let homeHours = HomeHoursStore()
+
+    init(window: UIWindow, client: APIClient? = nil) {
+        let client = client ?? APIClient(sessionStore: SessionStore(storage: KeychainStorage()))
         self.window = window
+        self.client = client
+        account = AccountService(client: client)
+        client.onSessionExpired = { [weak self] in self?.showLogInAfterExpiry() }
     }
 
     func start() {
         #if DEBUG
         if let screen = UserDefaults.standard.string(forKey: "startScreen"), startDebugScreen(screen) { return }
         #endif
-        showOnboardingFlow([makeOnboarding()])
+        switch account.session?.hasProfile {
+        case true?:
+            showMainApp(animated: false)
+        case false?:
+            // Signed up but never finished the questionnaire.
+            showOnboardingFlow([makeWelcome()] + makePlanSetup().viewControllers(through: .yourHome))
+        case nil:
+            showOnboardingFlow([makeOnboarding()])
+        }
     }
 
     // MARK: - Flows
+
+    /// After sign-up or log-in: the questionnaire comes first, unless it was already answered.
+    private func continueSignedIn() {
+        if account.session?.hasProfile == true {
+            showMainApp()
+        } else {
+            // Replaces the account form: going back must not submit it a second time.
+            navigationController.setViewControllers([makeWelcome()] + makePlanSetup().viewControllers(through: .yourHome), animated: true)
+        }
+    }
+
+    /// Runs an account request with the form's button busy; errors appear as an alert.
+    private func submit(on controller: UIViewController, setLoading: @escaping @MainActor (Bool) -> Void,
+                        request: @escaping @MainActor () async throws -> Void) {
+        setLoading(true)
+        Task { [weak self, weak controller] in
+            do {
+                try await request()
+                setLoading(false)
+                self?.continueSignedIn()
+            } catch {
+                setLoading(false)
+                controller?.presentError(error)
+            }
+        }
+    }
 
     private func showOnboardingFlow(_ stack: [UIViewController]) {
         navigationController.setNavigationBarHidden(true, animated: false)
@@ -33,22 +74,45 @@ final class AppCoordinator {
 
     /// Swaps the whole window to the tabbed app (no way "back" into setup).
     @discardableResult
-    private func showMainApp(animated: Bool = true) -> MainCoordinator {
-        let main = MainCoordinator(userName: userName)
-        main.onSignOut = { [weak self] in self?.signOut() }
+    private func showMainApp(data: MainAppDataProviding? = nil, animated: Bool = true) -> MainCoordinator {
+        let main = MainCoordinator(data: data ?? RemoteMainAppData(client: client, homeHours: homeHours))
+        main.onLogOut = { [weak self] in
+            guard let self else { return }
+            Task { await self.account.logOut() }
+            leaveMainApp(to: [makeWelcome()])
+        }
+        main.onAccountDeleted = { [weak self] in
+            guard let self else { return }
+            leaveMainApp(to: [makeWelcome()])
+        }
         mainCoordinator = main
         planSetupCoordinator = nil
         swapRoot(to: main.tabBarController, animated: animated)
         return main
     }
 
-    /// Returns to the welcome screen after the account is deleted.
-    private func signOut() {
-        userName = nil
+    /// Returns to the account screens after log-out, account deletion or an expired session.
+    private func leaveMainApp(to stack: [UIViewController]) {
         mainCoordinator = nil
+        planSetupCoordinator = nil
         navigationController.setNavigationBarHidden(true, animated: false)
-        navigationController.setViewControllers([makeWelcome()], animated: false)
+        navigationController.setViewControllers(stack, animated: false)
+        guard window.rootViewController !== navigationController else { return }
         swapRoot(to: navigationController, animated: true)
+    }
+
+    private func showLogInAfterExpiry() {
+        let logIn = makeLogIn()
+        leaveMainApp(to: [makeWelcome(), logIn])
+        let alert = UIAlertController(title: String(localized: "Please log in again", comment: "Session expired title"),
+                                      message: String(localized: "Your session has ended.", comment: "Session expired message"),
+                                      preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: String(localized: "OK", comment: "Alert action"), style: .default))
+        // Wait for the screen change, otherwise the alert has no window to appear in.
+        Task {
+            try? await Task.sleep(for: .milliseconds(400))
+            logIn.present(alert, animated: true)
+        }
     }
 
     private func swapRoot(to controller: UIViewController, animated: Bool) {
@@ -88,17 +152,21 @@ final class AppCoordinator {
         return controller
     }
 
-    private func makePlanSetup() -> PlanSetupCoordinator {
-        let coordinator = PlanSetupCoordinator(navigationController: navigationController)
+    private func makePlanSetup(recommender: PlanRecommending? = nil) -> PlanSetupCoordinator {
+        let coordinator = PlanSetupCoordinator(
+            navigationController: navigationController,
+            recommender: recommender ?? RemotePlanRecommender(client: client, homeHours: homeHours)
+        )
         coordinator.onFinish = { [weak self] _, _ in
-            // TODO: Persist the draft/plan once a backend exists.
-            self?.showMainApp()
+            guard let self else { return }
+            // Debug deep links run the questionnaire without an account.
+            showMainApp(data: account.session == nil ? SampleMainAppData() : nil)
         }
         planSetupCoordinator = coordinator
         return coordinator
     }
 
-    // TODO: Replace with a password-reset flow once designed.
+    // TODO: Replace with a password-reset flow once designed (the API answers 501 until then).
     private func makeResetPasswordPlaceholder() -> UIViewController {
         ComingSoonViewController(title: String(localized: "Reset password", comment: "Placeholder title for password reset"))
     }
@@ -114,7 +182,7 @@ final class AppCoordinator {
     // MARK: - Debug deep links
 
     #if DEBUG
-    /// Launch with `-startScreen <name>` to open a screen directly.
+    /// Launch with `-startScreen <name>` to open a screen directly, with sample data and without a server.
     /// Onboarding: welcome, signup, login, setup, hotwater, heating, appliances, week, focus, plan.
     /// Main app: home, planTab, habit, greenHours, catalogue, quickWins, wg, impact, privacy, greenSoftware.
     private func startDebugScreen(_ name: String) -> Bool {
@@ -126,15 +194,15 @@ final class AppCoordinator {
         case "welcome": showOnboardingFlow([makeWelcome()])
         case "signup": showOnboardingFlow([makeWelcome(), makeCreateAccount()])
         case "login": showOnboardingFlow([makeWelcome(), makeLogIn()])
-        case "home": showMainApp(animated: false)
-        case "planTab": showMainApp(animated: false).open(.plan)
+        case "home": showMainApp(data: SampleMainAppData(), animated: false)
+        case "planTab": showMainApp(data: SampleMainAppData(), animated: false).open(.plan)
         default:
             if let route = MainCoordinator.Route(rawValue: name) {
-                showMainApp(animated: false).open(route)
+                showMainApp(data: SampleMainAppData(), animated: false).open(route)
                 return true
             }
             guard let step = setupSteps[name] else { return false }
-            showOnboardingFlow([makeWelcome()] + makePlanSetup().viewControllers(through: step))
+            showOnboardingFlow([makeWelcome()] + makePlanSetup(recommender: StubPlanRecommender()).viewControllers(through: step))
         }
         return true
     }
@@ -170,10 +238,10 @@ extension AppCoordinator: WelcomeViewControllerDelegate {
 // MARK: - CreateAccountViewControllerDelegate
 
 extension AppCoordinator: CreateAccountViewControllerDelegate {
-    func createAccountViewController(_ controller: CreateAccountViewController, didSubmit form: CreateAccountForm) {
-        // TODO: Call the account API; on success continue into plan setup.
-        userName = form.name.trimmingCharacters(in: .whitespaces)
-        makePlanSetup().start()
+    func createAccountViewController(_ controller: CreateAccountViewController, didSubmit form: CreateAccountForm,
+                                     inviteCode: String?) {
+        submit(on: controller, setLoading: { [weak controller] in controller?.setLoading($0) },
+               request: { [account] in try await account.register(form, inviteCode: inviteCode) })
     }
 
     func createAccountViewControllerDidSelectLogIn(_ controller: CreateAccountViewController) {
@@ -185,14 +253,8 @@ extension AppCoordinator: CreateAccountViewControllerDelegate {
 
 extension AppCoordinator: LogInViewControllerDelegate {
     func logInViewController(_ controller: LogInViewController, didSubmit form: LogInForm) {
-        // TODO: Authenticate against the account API, then go straight to Home for returning users.
-        // For now login is skipped: every "Log in" runs the plan-setup questionnaire, then Home.
-        makePlanSetup().start()
-    }
-
-    func logInViewControllerDidSelectFaceID(_ controller: LogInViewController) {
-        // TODO: Unlock a stored session with LocalAuthentication once sessions exist.
-        makePlanSetup().start()
+        submit(on: controller, setLoading: { [weak controller] in controller?.setLoading($0) },
+               request: { [account] in try await account.logIn(form) })
     }
 
     func logInViewControllerDidSelectForgotPassword(_ controller: LogInViewController) {

@@ -110,8 +110,11 @@ final class WeeklySummaryCardView: UIView {
         let unit = StyledLabel(style: .headline, color: AppColor.onInk2, numberOfLines: 1)
         unit.content = String(localized: "kg CO₂", comment: "Weekly CO₂ unit")
         unit.setContentHuggingPriority(.defaultLow, for: .horizontal)
-        let trend = TagView(text: viewModel.trendText, backgroundColor: AppColor.greenSoft)
-        let valueRow = UIView.stack([value, unit, trend], axis: .horizontal, spacing: 8, alignment: .center)
+        var valueViews: [UIView] = [value, unit]
+        if let trend = viewModel.trendText {
+            valueViews.append(TagView(text: trend, backgroundColor: AppColor.greenSoft))
+        }
+        let valueRow = UIView.stack(valueViews, axis: .horizontal, spacing: 8, alignment: .center)
 
         let dayLabels: [UIView] = viewModel.dayLabels.map { day in
             let label = StyledLabel(style: .meta, color: AppColor.onInk, numberOfLines: 1)
@@ -127,7 +130,8 @@ final class WeeklySummaryCardView: UIView {
         card.pinEdges(to: self)
 
         isAccessibilityElement = true
-        accessibilityLabel = "\(viewModel.weekTitle). \(viewModel.weeklyChangeText) kg CO₂, \(viewModel.trendText)"
+        accessibilityLabel = ["\(viewModel.weekTitle). \(viewModel.weeklyChangeText) kg CO₂", viewModel.trendText]
+            .compactMap { $0 }.joined(separator: ", ")
     }
 
     @available(*, unavailable)
@@ -208,7 +212,7 @@ final class HabitProgressCardView: TappableCardControl {
         let title = StyledLabel(style: .h2, color: AppColor.ink)
         title.content = habit.title
 
-        progressBar.progress = habit.automaticity
+        progressBar.progress = habit.automaticity ?? 0
 
         let statusLabel = StyledLabel(style: .label, color: AppColor.ink, numberOfLines: 1)
         statusLabel.content = status

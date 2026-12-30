@@ -7,22 +7,12 @@ final class ImpactViewController: FormScreenViewController {
     var onShowGreenSoftware: (() -> Void)?
 
     private let summary: ImpactSummary
-    /// Current (done, total) one-time actions; re-read whenever the screen appears.
-    private let quickWinsProgress: () -> (done: Int, total: Int)
-    private var quickWinsTile: StatTileView?
     private var comparisonBars: [ProgressBarView] = []
     private var hasAnimated = false
 
-    init(summary: ImpactSummary = .sample, quickWinsProgress: @escaping () -> (done: Int, total: Int)) {
+    init(summary: ImpactSummary) {
         self.summary = summary
-        self.quickWinsProgress = quickWinsProgress
         super.init(navigationTitle: nil)
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        let progress = quickWinsProgress()
-        quickWinsTile?.setValue("\(progress.done)/\(progress.total)")
     }
 
     override func viewDidLoad() {
@@ -32,13 +22,17 @@ final class ImpactViewController: FormScreenViewController {
             HeadlineView(title: String(localized: "Your impact", comment: "Impact title")),
         ], spacing: 8)
 
-        let userType = CardView(content: UIView.stack([
-            TagView(text: summary.userType, backgroundColor: AppColor.lime),
-            StyledLabel.make(summary.userTypeDetail, style: .caption, color: AppColor.ink2),
-        ], axis: .horizontal, spacing: 12, alignment: .center),
-        insets: NSDirectionalEdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20))
-
-        setContent([head, makeStats(), makeComparisonCard(), userType, makeLinks()])
+        // R fills in comparisons and the user type later; until then their cards stay hidden.
+        var blocks: [UIView] = [head, makeStats()]
+        if !summary.comparisons.isEmpty { blocks.append(makeComparisonCard()) }
+        if let userType = summary.userType {
+            blocks.append(CardView(content: UIView.stack([
+                TagView(text: userType, backgroundColor: AppColor.lime),
+                StyledLabel.make(summary.userTypeDetail, style: .caption, color: AppColor.ink2),
+            ], axis: .horizontal, spacing: 12, alignment: .center),
+            insets: NSDirectionalEdgeInsets(top: 16, leading: 20, bottom: 16, trailing: 20)))
+        }
+        setContent(blocks + [makeLinks()])
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -49,17 +43,16 @@ final class ImpactViewController: FormScreenViewController {
     }
 
     private func makeStats() -> UIView {
-        let saved = StatTileView(value: "−\(summary.co2SavedKg) kg", subtitle: String(localized: "CO₂ saved", comment: "Impact stat"),
+        let kilograms = summary.co2SavedKg.formatted(.number.precision(.fractionLength(0...1)))
+        let saved = StatTileView(value: summary.co2SavedKg > 0 ? "−\(kilograms) kg" : "\(kilograms) kg", subtitle: String(localized: "CO₂ saved", comment: "Impact stat"),
                                  isEmphasized: true, emphasizedValueColor: AppColor.lime, padding: 16)
         let automatic = StatTileView(value: "\(summary.automaticHabits)", subtitle: String(localized: "habit automatic", comment: "Impact stat"), padding: 16)
         let inProgress = StatTileView(value: "\(summary.habitsInProgress)", subtitle: String(localized: "habits in progress", comment: "Impact stat"), padding: 16)
-        let progress = quickWinsProgress()
-        let quickWins = StatTileView(value: "\(progress.done)/\(progress.total)",
+        let quickWins = StatTileView(value: "\(summary.quickWinsDone)/\(summary.quickWinsTotal)",
                                      subtitle: String(localized: "one-time actions", comment: "Impact stat"),
                                      padding: 16, isInteractive: true)
         quickWins.accessibilityHint = String(localized: "Opens quick wins", comment: "Impact stat hint")
         quickWins.addAction(UIAction { [weak self] _ in self?.onShowQuickWins?() }, for: .touchUpInside)
-        quickWinsTile = quickWins
 
         return UIView.stack([
             UIView.stack([saved, automatic], axis: .horizontal, spacing: 8, distribution: .fillEqually),

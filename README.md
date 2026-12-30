@@ -34,7 +34,7 @@ We estimated hourly carbon intensity from [SMARD](https://www.smard.de/) generat
 | [REST API](Software/backend/API_REFERENCE.md) · Python and FastAPI | Manages household profiles, plans and check-ins. It calls the R service and stores results in [MySQL or MariaDB](Software/backend/DATABASE.md). |
 | [Analytics service](r_service/plumber.R) · R and plumber | Runs scheduled analysis and serves forecast snapshots, habit recommendations and adherence trends. |
 
-**Integration status.** The iOS prototype uses [sample data](Software/mobile/iOS/HomeEnergyCoach/HomeEnergyCoach/Features/Habits/Model/MainAppContent.swift). The figures above come from the [R experiments](Software/r_analysis/), which can be reviewed independently of the app and the running service.
+**Integration status.** The iOS app reads and writes its data through the REST API ([setup](Software/mobile/AGENTS.md#8-backend-connection-current-state-and-todos)). The figures above come from the [R experiments](Software/r_analysis/), which can be reviewed independently of the app and the running service.
 
 ## Try the API locally
 

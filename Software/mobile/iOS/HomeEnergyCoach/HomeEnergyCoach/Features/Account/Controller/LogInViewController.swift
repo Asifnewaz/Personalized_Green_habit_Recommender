@@ -3,7 +3,6 @@ import UIKit
 @MainActor
 protocol LogInViewControllerDelegate: AnyObject {
     func logInViewController(_ controller: LogInViewController, didSubmit form: LogInForm)
-    func logInViewControllerDidSelectFaceID(_ controller: LogInViewController)
     func logInViewControllerDidSelectForgotPassword(_ controller: LogInViewController)
     func logInViewControllerDidSelectCreateAccount(_ controller: LogInViewController)
 }
@@ -30,7 +29,6 @@ final class LogInViewController: FormScreenViewController {
         title: String(localized: "Forgot password?", comment: "Log-in link")
     )
     private let logInButton = AppButton(kind: .primary, title: String(localized: "Log in", comment: "Log-in primary action"))
-    private let faceIDButton = AppButton(kind: .ghost, title: String(localized: "Use Face ID", comment: "Log-in biometric action"))
     private let createAccountPrompt = LinkPromptView(
         prompt: String(localized: "New here?", comment: "Log-in footer prompt"),
         linkTitle: String(localized: "Create account", comment: "Log-in footer link")
@@ -50,21 +48,18 @@ final class LogInViewController: FormScreenViewController {
         optionsRow.alignment = .center
         optionsRow.spacing = 8
 
-        let actions = UIStackView(arrangedSubviews: [logInButton, faceIDButton])
-        actions.axis = .vertical
-        actions.spacing = 10
-
         setContent(
             [
                 HeadlineView(
-                    title: String(localized: "Welcome back", comment: "Log-in title"),
-                    subtitle: String(localized: "Your WG saved 4.1 kg of CO₂ this week.", comment: "Log-in subtitle")
+                    // The design's subtitle ("Your WG saved 4.1 kg…") needs data that isn't available before log-in.
+                    title: String(localized: "Welcome back", comment: "Log-in title")
                 ),
                 emailField,
                 passwordField,
                 optionsRow,
             ],
-            actions: [actions, createAccountPrompt]
+            // TODO: Figma also shows "Use Face ID". Remembered users go straight to Home, so there is nothing to unlock here yet.
+            actions: [logInButton, createAccountPrompt]
         )
         bindActions()
         render()
@@ -108,11 +103,6 @@ final class LogInViewController: FormScreenViewController {
 
         logInButton.addAction(UIAction { [weak self] _ in self?.submit() }, for: .primaryActionTriggered)
 
-        faceIDButton.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            delegate?.logInViewControllerDidSelectFaceID(self)
-        }, for: .primaryActionTriggered)
-
         forgotPasswordButton.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             delegate?.logInViewControllerDidSelectForgotPassword(self)
@@ -128,8 +118,13 @@ final class LogInViewController: FormScreenViewController {
         logInButton.isEnabled = viewModel.canSubmit
     }
 
+    /// Blocks a second submit while the request is running.
+    func setLoading(_ isLoading: Bool) {
+        logInButton.isLoading = isLoading
+    }
+
     private func submit() {
-        guard viewModel.canSubmit else { return }
+        guard viewModel.canSubmit, !logInButton.isLoading else { return }
         view.endEditing(true)
         delegate?.logInViewController(self, didSubmit: viewModel.form)
     }

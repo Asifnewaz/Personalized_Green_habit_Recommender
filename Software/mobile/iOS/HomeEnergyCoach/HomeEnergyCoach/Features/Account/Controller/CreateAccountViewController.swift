@@ -2,7 +2,7 @@ import UIKit
 
 @MainActor
 protocol CreateAccountViewControllerDelegate: AnyObject {
-    func createAccountViewController(_ controller: CreateAccountViewController, didSubmit form: CreateAccountForm)
+    func createAccountViewController(_ controller: CreateAccountViewController, didSubmit form: CreateAccountForm, inviteCode: String?)
     func createAccountViewControllerDidSelectLogIn(_ controller: CreateAccountViewController)
 }
 
@@ -135,10 +135,15 @@ final class CreateAccountViewController: FormScreenViewController {
         submitButton.isEnabled = viewModel.canSubmit
     }
 
+    /// Blocks a second submit while the request is running.
+    func setLoading(_ isLoading: Bool) {
+        submitButton.isLoading = isLoading
+    }
+
     private func submit() {
-        guard viewModel.canSubmit else { return }
+        guard viewModel.canSubmit, !submitButton.isLoading else { return }
         view.endEditing(true)
-        delegate?.createAccountViewController(self, didSubmit: viewModel.form)
+        delegate?.createAccountViewController(self, didSubmit: viewModel.form, inviteCode: viewModel.trimmedInviteCode)
     }
 }
 
