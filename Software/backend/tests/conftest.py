@@ -94,34 +94,33 @@ def clock():
     return Clock(NOW)
 
 
-# Set HEC_TEST_DB_NAME (plus HEC_TEST_DB_HOST/PORT/USER/PASSWORD/SOCKET) to run every test against a MySQL
-# test database loaded from database_backup/hec_backup.sql. Its data is deleted before each test.
+# Set HEC_TEST_DATABASE_URL to run every test against a PostgreSQL test database that has the migrations
+# in db/migrations/ and the habit catalogue (python -m app.db setup "<owner url of the test database>").
+# Its data is deleted before each test. Never point it at the real Neon database.
 TEST_DB = None
-if os.getenv("HEC_TEST_DB_NAME"):
+if os.getenv("HEC_TEST_DATABASE_URL"):
     from app.config import DatabaseSettings
 
-    TEST_DB = DatabaseSettings(
-        host=os.getenv("HEC_TEST_DB_HOST", "127.0.0.1"), port=int(os.getenv("HEC_TEST_DB_PORT", "3306")),
-        user=os.getenv("HEC_TEST_DB_USER", "root"), password=os.getenv("HEC_TEST_DB_PASSWORD", ""),
-        name=os.environ["HEC_TEST_DB_NAME"], unix_socket=os.getenv("HEC_TEST_DB_SOCKET", ""))
-DATA_TABLES = ["users", "wgs", "grid_days", "app_meta"]  # everything else cascades from these
+    TEST_DB = DatabaseSettings(url=os.environ["HEC_TEST_DATABASE_URL"])
+# Everything else cascades from these.
+DATA_TABLES = ["users", "wgs", "grid_intensity", "green_windows", "app_meta", "api_metrics", "login_attempts"]
 
 
 @pytest.fixture(scope="session")
 def db_repo():
     if not TEST_DB:
-        pytest.skip("HEC_TEST_DB_NAME not set")
-    from app.db.mysql import MySQLRepository
+        pytest.skip("HEC_TEST_DATABASE_URL not set")
+    from app.db.postgres import PostgresRepository
 
-    repo = MySQLRepository(TEST_DB)
+    repo = PostgresRepository(TEST_DB)
     yield repo
     repo.close()
 
 
 def _clean(repo):
-    for table in DATA_TABLES:  # DELETE (not TRUNCATE) so foreign keys cascade
+    repo._pending_metrics.clear()
+    for table in DATA_TABLES:  # DELETE (not TRUNCATE): foreign keys cascade and app_api may not truncate
         repo._exec(f"DELETE FROM {table}")
-    repo._metrics.clear()
 
 
 @pytest.fixture

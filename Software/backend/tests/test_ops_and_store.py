@@ -25,7 +25,7 @@ def test_missing_database_config_is_a_clear_error():
     from app.config import DatabaseSettings, Settings
     from app.repository import make_repository
 
-    settings = Settings(database=DatabaseSettings(user="", name=""), store="mysql")
+    settings = Settings(database=DatabaseSettings(url=""), store="postgres")
     with pytest.raises(RuntimeError, match="config.ini"):
         make_repository(settings)
 

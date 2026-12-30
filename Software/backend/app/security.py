@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
+import uuid
 from datetime import datetime, timedelta, timezone
 
 import jwt
@@ -46,5 +47,6 @@ def token_hash(token: str) -> str:
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def new_id(prefix: str) -> str:
-    return f"{prefix}_{secrets.token_hex(8)}"
+def new_id(prefix: str = "") -> str:
+    """A random UUID (the database keys are uuid columns). `prefix` only documents what the id is for."""
+    return str(uuid.uuid4())
