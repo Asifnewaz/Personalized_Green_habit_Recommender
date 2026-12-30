@@ -26,16 +26,14 @@ final class YourPlanViewController: FormScreenViewController {
         sectionLabel.content = String(localized: "Your first \(plan.firstHabits.count) habits", comment: "Plan summary section")
         sectionLabel.accessibilityTraits = .header
 
-        setContent(
-            [
-                makeHead(),
-                makeTags(),
-                makeFootprintCard(),
-                sectionLabel,
-                UIView.stack(plan.firstHabits.map(RecommendedHabitRowView.init(habit:)), spacing: 8),
-            ],
-            actions: [startButton]
-        )
+        let blocks: [UIView?] = [
+            makeHead(),
+            makeTags(),
+            makeFootprintCard(),
+            sectionLabel,
+            UIView.stack(plan.firstHabits.map(RecommendedHabitRowView.init(habit:)), spacing: 8),
+        ]
+        setContent(blocks.compactMap { $0 }, actions: [startButton])
 
         startButton.addAction(UIAction { [weak self] _ in self?.onStart?() }, for: .primaryActionTriggered)
     }
@@ -56,26 +54,24 @@ final class YourPlanViewController: FormScreenViewController {
         return UIView.stack([eyebrow, headline], spacing: 8)
     }
 
-    private func makeTags() -> UIView {
-        let tags = UIView.stack(
-            [
-                TagView(text: plan.userTypeName, backgroundColor: AppColor.lime),
-                TagView(text: plan.userTypeSource, textColor: AppColor.ink2, backgroundColor: AppColor.card),
-                UIView(),
-            ],
-            axis: .horizontal,
-            spacing: 8,
-            alignment: .center
-        )
-        return tags
+    /// `nil` until R assigns user types.
+    private func makeTags() -> UIView? {
+        guard let name = plan.userTypeName else { return nil }
+        var tags: [UIView] = [TagView(text: name, backgroundColor: AppColor.lime)]
+        if let source = plan.userTypeSource {
+            tags.append(TagView(text: source, textColor: AppColor.ink2, backgroundColor: AppColor.card))
+        }
+        return UIView.stack(tags + [UIView()], axis: .horizontal, spacing: 8, alignment: .center)
     }
 
-    private func makeFootprintCard() -> UIView {
+    /// `nil` until R estimates footprints.
+    private func makeFootprintCard() -> UIView? {
+        guard let footprint = plan.footprintKgPerMonth, let similar = plan.similarWGsKgPerMonth else { return nil }
         let eyebrow = StyledLabel(style: .meta, color: AppColor.onInk2, numberOfLines: 1)
         eyebrow.content = String(localized: "Estimated footprint", comment: "Footprint card title")
 
         let value = StyledLabel(style: .stat, color: AppColor.onInk, numberOfLines: 1)
-        value.content = "\(plan.footprintKgPerMonth)"
+        value.content = "\(footprint)"
         value.setContentHuggingPriority(.required, for: .horizontal)
         let unit = StyledLabel(style: .headline, color: AppColor.onInk2, numberOfLines: 1)
         unit.content = String(localized: "kg CO₂ / month", comment: "Footprint unit")
@@ -83,11 +79,11 @@ final class YourPlanViewController: FormScreenViewController {
 
         let comparison = StyledLabel(style: .caption, color: AppColor.onInk2, numberOfLines: 1)
         comparison.content = String(
-            localized: "Your WG vs. similar WGs (\(plan.similarWGsKgPerMonth) kg)",
+            localized: "Your WG vs. similar WGs (\(similar) kg)",
             comment: "Footprint comparison"
         )
         let ownValue = StyledLabel(style: .label, color: AppColor.onInk, numberOfLines: 1)
-        ownValue.content = String(localized: "\(plan.footprintKgPerMonth) kg", comment: "Footprint value in kg")
+        ownValue.content = String(localized: "\(footprint) kg", comment: "Footprint value in kg")
         ownValue.setContentHuggingPriority(.required, for: .horizontal)
         ownValue.setContentCompressionResistancePriority(.required, for: .horizontal)
         let comparisonRow = UIView.stack([comparison, ownValue], axis: .horizontal, spacing: 8, alignment: .center)
@@ -100,7 +96,7 @@ final class YourPlanViewController: FormScreenViewController {
         )
         card.isAccessibilityElement = true
         card.accessibilityLabel = String(
-            localized: "Estimated footprint: \(plan.footprintKgPerMonth) kilograms CO₂ per month. Similar WGs: \(plan.similarWGsKgPerMonth) kilograms.",
+            localized: "Estimated footprint: \(footprint) kilograms CO₂ per month. Similar WGs: \(similar) kilograms.",
             comment: "Footprint card accessibility summary"
         )
         return card

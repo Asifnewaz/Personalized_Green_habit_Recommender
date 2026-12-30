@@ -76,15 +76,11 @@ struct CreateAccountViewModelTests {
 @MainActor
 struct LogInViewModelTests {
     @Test func requiresValidEmailAndPassword() {
-        let viewModel = LogInViewModel(requiresCredentials: true)
+        let viewModel = LogInViewModel()
         #expect(!viewModel.canSubmit)
         viewModel.form.email = "lena@example.de"
         #expect(!viewModel.canSubmit)
         viewModel.form.password = "secret"
         #expect(viewModel.canSubmit)
-    }
-
-    @Test func canSubmitEmptyFormWhileLoginIsSkipped() {
-        #expect(LogInViewModel().canSubmit)
     }
 }

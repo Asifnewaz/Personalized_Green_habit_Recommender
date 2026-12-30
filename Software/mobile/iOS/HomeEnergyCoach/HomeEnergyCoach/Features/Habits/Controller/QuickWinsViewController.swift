@@ -4,13 +4,17 @@ import UIKit
 final class QuickWinsViewController: FormScreenViewController {
     /// Called for actions handled elsewhere (H22 → WG agreement).
     var onOpenWG: (() -> Void)?
+    /// Saves one action and returns the list as stored on the server.
+    var onSetDone: (@MainActor (_ code: String, _ isDone: Bool) async throws -> [QuickWin])?
 
     private let viewModel: QuickWinsViewModel
     private let countLabel = StyledLabel(style: .stat, color: AppColor.ink, numberOfLines: 1)
     private let progress: SegmentedProgressView
     private let listContainer = UIView.stack([])
+    /// Codes with a request on the way.
+    private var saving: Set<String> = []
 
-    init(viewModel: QuickWinsViewModel = QuickWinsViewModel()) {
+    init(viewModel: QuickWinsViewModel) {
         self.viewModel = viewModel
         progress = SegmentedProgressView(segmentCount: viewModel.items.count, filledColor: AppColor.green, height: 8, spacing: 4)
         super.init(navigationTitle: String(localized: "Quick wins", comment: "Quick wins nav title"))
@@ -89,11 +93,32 @@ final class QuickWinsViewController: FormScreenViewController {
         } else {
             row.accessibilityTraits = item.isDone ? [.button, .selected] : .button
             row.addAction(UIAction { [weak self] _ in
-                self?.viewModel.toggle(item.code)
-                UISelectionFeedbackGenerator().selectionChanged()
-                self?.render()
+                self?.toggle(item)
             }, for: .touchUpInside)
         }
         return row
+    }
+
+    /// Ticks the action at once and takes the tick back if saving fails.
+    private func toggle(_ item: QuickWin) {
+        guard let onSetDone, saving.insert(item.code).inserted else { return }
+        viewModel.toggle(item.code)
+        UISelectionFeedbackGenerator().selectionChanged()
+        render()
+        Task { [weak self] in
+            do {
+                let items = try await onSetDone(item.code, !item.isDone)
+                guard let self else { return }
+                saving.remove(item.code)
+                // Wait for the last request, whose answer includes the others.
+                if saving.isEmpty { viewModel.replaceItems(items) }
+            } catch {
+                guard let self else { return }
+                saving.remove(item.code)
+                viewModel.toggle(item.code)
+                presentError(error)
+            }
+            self?.render()
+        }
     }
 }

@@ -220,9 +220,11 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8QCN42AJCY;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = HomeEnergyCoach/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Home Energy Coach";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connects to the Home Energy Coach server on your network during development.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Light;
@@ -246,9 +248,11 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8QCN42AJCY;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = HomeEnergyCoach/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Home Energy Coach";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Connects to the Home Energy Coach server on your network during development.";
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UIUserInterfaceStyle = Light;
@@ -328,6 +332,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8QCN42AJCY;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.greenhabit.HomeEnergyCoachTests;
@@ -345,6 +350,7 @@
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8QCN42AJCY;
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.greenhabit.HomeEnergyCoachTests;

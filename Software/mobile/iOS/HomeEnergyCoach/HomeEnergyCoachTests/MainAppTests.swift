@@ -51,8 +51,12 @@ struct GreenHoursViewModelTests {
 
 @MainActor
 struct HabitCatalogueViewModelTests {
+    private func makeViewModel() -> HabitCatalogueViewModel {
+        HabitCatalogueViewModel(habits: HabitCatalog.all, inPlan: ["H01", "H05"], nextCode: "H07")
+    }
+
     @Test func countsAndStatuses() {
-        let viewModel = HabitCatalogueViewModel()
+        let viewModel = makeViewModel()
         #expect(viewModel.count(of: .timing) == 4)
         #expect(viewModel.count(of: .oneTime) == 6)
         #expect(viewModel.status(of: HabitCatalog.habit("H01")!) == .inPlan)
@@ -61,7 +65,7 @@ struct HabitCatalogueViewModelTests {
     }
 
     @Test func searchMatchesTitleTopicAndCodeIgnoringCaseAndAccents() {
-        let viewModel = HabitCatalogueViewModel()
+        let viewModel = makeViewModel()
         viewModel.query = "SHOWER"
         #expect(viewModel.visibleHabits.map(\.code) == ["H09"])
         viewModel.query = "stosslueften"
@@ -75,7 +79,7 @@ struct HabitCatalogueViewModelTests {
     }
 
     @Test func categoryFilterCombinesWithSearch() {
-        let viewModel = HabitCatalogueViewModel()
+        let viewModel = makeViewModel()
         viewModel.category = .timing
         #expect(viewModel.visibleHabits.count == 4)
         viewModel.query = "laundry"
@@ -116,23 +120,8 @@ struct WGViewModelTests {
     }
 }
 
-struct PrivacySettingsStoreTests {
-    @Test func persistsAndResets() throws {
-        let suite = "PrivacySettingsStoreTests-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-
-        let store = UserDefaultsPrivacySettingsStore(defaults: defaults)
-        #expect(store.settings == PrivacySettings())
-        #expect(store.settings.improveRecommendations == false) // opt-in by default
-
-        var settings = store.settings
-        settings.reminders = false
-        settings.improveRecommendations = true
-        store.settings = settings
-        #expect(UserDefaultsPrivacySettingsStore(defaults: defaults).settings == settings)
-
-        store.reset()
-        #expect(store.settings == PrivacySettings())
+struct PrivacySettingsTests {
+    @Test func improvingRecommendationsIsOptIn() {
+        #expect(PrivacySettings().improveRecommendations == false)
     }
 }

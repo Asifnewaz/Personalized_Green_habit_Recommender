@@ -2,25 +2,29 @@ import UIKit
 
 /// Figma `v4 09 Data & privacy` — what each input is used for, privacy switches, export and deletion.
 final class DataPrivacyViewController: FormScreenViewController {
-    var onExport: ((PrivacySettings) -> Void)?
-    /// Called after the user confirms account deletion.
-    var onDeleteAccount: (() -> Void)?
+    /// Returns the file to share.
+    var onExport: (@MainActor () async throws -> URL)?
+    /// Deletes the account after the user confirmed.
+    var onDeleteAccount: (@MainActor () async throws -> Void)?
+    var onLogOut: (() -> Void)?
+    /// Saves a changed switch; it flips back if this throws.
+    var onChange: (@MainActor (_ old: PrivacySettings, _ new: PrivacySettings) async throws -> Void)?
 
-    private let store: PrivacySettingsStoring
+    private var settings: PrivacySettings
+    private let exportButton = AppButton(kind: .ghost, title: String(localized: "Export data", comment: "Privacy action"))
+    private let deleteButton = AppButton(kind: .destructiveGhost, title: String(localized: "Delete account", comment: "Privacy action"))
 
-    init(store: PrivacySettingsStoring) {
-        self.store = store
+    init(settings: PrivacySettings) {
+        self.settings = settings
         super.init(navigationTitle: String(localized: "Data & privacy", comment: "Privacy nav title"))
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let exportButton = AppButton(kind: .ghost, title: String(localized: "Export data", comment: "Privacy action"))
-        let deleteButton = AppButton(kind: .destructiveGhost, title: String(localized: "Delete account", comment: "Privacy action"))
-        exportButton.addAction(UIAction { [weak self] _ in
-            guard let self else { return }
-            onExport?(store.settings)
-        }, for: .primaryActionTriggered)
+        // Not in Figma: sessions are remembered now, so there must be a way out.
+        let logOutButton = AppButton(kind: .ghost, title: String(localized: "Log out", comment: "Privacy action"))
+        logOutButton.addAction(UIAction { [weak self] _ in self?.onLogOut?() }, for: .primaryActionTriggered)
+        exportButton.addAction(UIAction { [weak self] _ in self?.export() }, for: .primaryActionTriggered)
         deleteButton.addAction(UIAction { [weak self] _ in self?.confirmDeletion() }, for: .primaryActionTriggered)
 
         setContent([
@@ -31,7 +35,56 @@ final class DataPrivacyViewController: FormScreenViewController {
             makeUsageCard(),
             makeSwitchesCard(),
             UIView.stack([exportButton, deleteButton], axis: .horizontal, spacing: 8, distribution: .fillEqually),
+            logOutButton,
         ])
+    }
+
+    private func export() {
+        guard let onExport, !exportButton.isLoading else { return }
+        exportButton.isLoading = true
+        Task { [weak self] in
+            do {
+                let file = try await onExport()
+                guard let self else { return }
+                exportButton.isLoading = false
+                let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+                share.popoverPresentationController?.sourceView = view
+                present(share, animated: true)
+            } catch {
+                self?.exportButton.isLoading = false
+                self?.presentError(error)
+            }
+        }
+    }
+
+    private func deleteAccount() {
+        guard let onDeleteAccount, !deleteButton.isLoading else { return }
+        deleteButton.isLoading = true
+        Task { [weak self] in
+            do {
+                try await onDeleteAccount()
+            } catch {
+                self?.deleteButton.isLoading = false
+                self?.presentError(error)
+            }
+        }
+    }
+
+    private func change(_ setting: WritableKeyPath<PrivacySettings, Bool>, with toggle: UISwitch) {
+        let old = settings
+        settings[keyPath: setting] = toggle.isOn
+        let new = settings
+        toggle.isEnabled = false
+        Task { [weak self] in
+            do {
+                try await self?.onChange?(old, new)
+            } catch {
+                self?.settings[keyPath: setting] = old[keyPath: setting]
+                toggle.setOn(old[keyPath: setting], animated: true)
+                self?.presentError(error)
+            }
+            toggle.isEnabled = true
+        }
     }
 
     private func makeUsageCard() -> UIView {
@@ -70,19 +123,16 @@ final class DataPrivacyViewController: FormScreenViewController {
     }
 
     private func makeSwitchesCard() -> UIView {
-        let settings = store.settings
-        let switches: [(String, KeyPath<PrivacySettings, Bool>, WritableKeyPath<PrivacySettings, Bool>)] = [
-            (String(localized: "Share progress with my WG", comment: "Privacy switch"), \.shareProgressWithWG, \.shareProgressWithWG),
-            (String(localized: "Improve recommendations anonymously", comment: "Privacy switch"), \.improveRecommendations, \.improveRecommendations),
-            (String(localized: "Reminders", comment: "Privacy switch"), \.reminders, \.reminders),
+        let switches: [(String, WritableKeyPath<PrivacySettings, Bool>)] = [
+            (String(localized: "Share progress with my WG", comment: "Privacy switch"), \.shareProgressWithWG),
+            (String(localized: "Improve recommendations anonymously", comment: "Privacy switch"), \.improveRecommendations),
+            (String(localized: "Reminders", comment: "Privacy switch"), \.reminders),
         ]
-        let rows = switches.map { title, readPath, writePath -> UIView in
-            let row = ToggleRowView(title: title, isOn: settings[keyPath: readPath], titleStyle: .bodyStrong)
+        let rows = switches.map { title, setting -> UIView in
+            let row = ToggleRowView(title: title, isOn: settings[keyPath: setting], titleStyle: .bodyStrong)
             row.toggle.addAction(UIAction { [weak self] action in
-                guard let self, let toggle = action.sender as? UISwitch else { return }
-                var updated = store.settings
-                updated[keyPath: writePath] = toggle.isOn
-                store.settings = updated
+                guard let toggle = action.sender as? UISwitch else { return }
+                self?.change(setting, with: toggle)
             }, for: .valueChanged)
             return ListRow(content: row)
         }
@@ -97,7 +147,7 @@ final class DataPrivacyViewController: FormScreenViewController {
         )
         alert.addAction(UIAlertAction(title: String(localized: "Cancel", comment: "Alert action"), style: .cancel))
         alert.addAction(UIAlertAction(title: String(localized: "Delete", comment: "Alert action"), style: .destructive) { [weak self] _ in
-            self?.onDeleteAccount?()
+            self?.deleteAccount()
         })
         present(alert, animated: true)
     }

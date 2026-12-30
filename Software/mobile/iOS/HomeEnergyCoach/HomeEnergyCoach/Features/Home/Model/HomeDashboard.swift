@@ -3,18 +3,20 @@ import Foundation
 /// Everything the Home screen shows (Figma `v4 01 Home`).
 struct HomeDashboard: Equatable, Sendable {
     struct GreenWindow: Equatable, Sendable {
-        /// Local time the window ends, e.g. "15:00".
+        /// Local times, e.g. "12:00" and "15:00".
+        var startsAt: String?
         let endsAt: String
-        let habitCode: String
-        let habitShortName: String
+        /// `nil` when no timing habit is active.
+        let habitCode: String?
+        let habitShortName: String?
     }
 
     struct HabitProgress: Equatable, Sendable {
         let code: String
         let title: String
         let day: Int
-        /// Habit automaticity, 0…1.
-        let automaticity: Double
+        /// Habit automaticity, 0…1. `nil` until the first nightly analysis.
+        let automaticity: Double?
         let typicalDays: Int
     }
 
@@ -25,26 +27,21 @@ struct HomeDashboard: Equatable, Sendable {
     }
 
     let userName: String
-    let wgName: String
+    /// `nil` when the user isn't in a WG.
+    let wgName: String?
     /// CO₂ change this week in kg (negative = saved).
     let weeklyChangeKg: Double
-    /// Change vs. last week, e.g. 0.18 for +18%.
-    let improvementVsLastWeek: Double
-    /// Daily footprint, Monday first (7 values).
+    /// Change vs. last week, e.g. 0.18 for +18%. `nil` without data from last week.
+    let improvementVsLastWeek: Double?
+    /// CO₂ saved per day, Monday first (7 values; future days are 0).
     let dailyKg: [Double]
     let greenWindow: GreenWindow?
     let habitInProgress: HabitProgress?
     let nextHabit: NextHabit?
 }
 
-protocol HomeDashboardProviding: Sendable {
-    func dashboard(userName: String?) -> HomeDashboard
-}
-
-/// Placeholder data matching the Figma sample.
-///
-/// TODO: Replace with the dashboard API (SMARD green windows, habit tracking).
-struct StubHomeDashboardProvider: HomeDashboardProviding {
+/// Sample data matching Figma, for tests and debug deep links.
+struct StubHomeDashboardProvider {
     func dashboard(userName: String?) -> HomeDashboard {
         HomeDashboard(
             userName: userName?.trimmingCharacters(in: .whitespaces).nonEmpty ?? "Lena",

@@ -57,6 +57,9 @@
         }
       }
     },
+    "%lld / week" : {
+      "comment" : "Reminder frequency"
+    },
     "%lld check-ins in the last 4 weeks" : {
       "comment" : "Check-in grid summary"
     },
@@ -102,6 +105,17 @@
     },
     "1 / week" : {
       "comment" : "Reminder frequency"
+    },
+    "1 of %lld user types · R %@" : {
+      "comment" : "User type source",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "1 of %1$lld user types · R %2$@"
+          }
+        }
+      }
     },
     "2–3 times" : {
       "comment" : "Nudge frequency"
@@ -153,6 +167,15 @@
     "Account" : {
       "comment" : "Account screens nav title"
     },
+    "Add" : {
+      "comment" : "Alert action"
+    },
+    "Add a rule" : {
+      "comment" : "WG agreement action"
+    },
+    "After a change, everyone has to sign again." : {
+      "comment" : "WG agreement edit note"
+    },
     "Afternoon" : {
       "comment" : "Part of day"
     },
@@ -167,6 +190,9 @@
     },
     "Also good for you" : {
       "comment" : "Plan section"
+    },
+    "An account with this email already exists." : {
+      "comment" : "API error"
     },
     "Answer 6 quick questions. We estimate your flat's footprint and compare it with similar WGs. No meter needed." : {
       "comment" : "Intro page 1 body"
@@ -264,11 +290,20 @@
     "cooking" : {
       "comment" : "Habit topic"
     },
+    "Couldn't load this" : {
+      "comment" : "Load error title"
+    },
     "CPU per session" : {
       "comment" : "Software metric"
     },
     "Create account" : {
       "comment" : "Log-in footer link\nSign-up primary action"
+    },
+    "Create new code" : {
+      "comment" : "Replace the WG invite code"
+    },
+    "Create WG" : {
+      "comment" : "Create a WG action"
     },
     "Create your account" : {
       "comment" : "Sign-up title"
@@ -281,6 +316,9 @@
     },
     "Data & privacy" : {
       "comment" : "Impact link\nPrivacy nav title"
+    },
+    "Day %lld" : {
+      "comment" : "Habit progress status before the first analysis"
     },
     "Day %lld · %lld%% automatic" : {
       "comment" : "Habit progress status",
@@ -337,6 +375,9 @@
     "Doing it with my WG" : {
       "comment" : "Coach focus option"
     },
+    "Done in week %lld" : {
+      "comment" : "Quick win done detail"
+    },
     "Done in week 1" : {
       "comment" : "Quick win done detail"
     },
@@ -367,6 +408,9 @@
     "e.g. SONNE-12" : {
       "comment" : "Invite code placeholder"
     },
+    "Edit rules" : {
+      "comment" : "WG agreement action"
+    },
     "Effort" : {
       "comment" : "Habit fact"
     },
@@ -388,8 +432,17 @@
     "Email" : {
       "comment" : "Log-in field\nSign-up field"
     },
+    "Email or password is wrong." : {
+      "comment" : "API error"
+    },
     "Energy per day, by sprint" : {
       "comment" : "Green software chart"
+    },
+    "Enter a 5-digit postcode." : {
+      "comment" : "API error"
+    },
+    "Enter a valid email address." : {
+      "comment" : "API error"
     },
     "Estimated footprint" : {
       "comment" : "Footprint card title"
@@ -419,9 +472,6 @@
     },
     "Export data" : {
       "comment" : "Privacy action"
-    },
-    "Export failed" : {
-      "comment" : "Export error title"
     },
     "Fair" : {
       "comment" : "Password strength"
@@ -506,6 +556,9 @@
     "habits in progress" : {
       "comment" : "Impact stat"
     },
+    "Habits take about %lld days on average." : {
+      "comment" : "Habit strength explanation, not started"
+    },
     "Heat pump" : {
       "comment" : "Heating option"
     },
@@ -589,8 +642,17 @@
     "Including you" : {
       "comment" : "Household size subtitle"
     },
+    "Invite code" : {
+      "comment" : "WG invite code title"
+    },
     "Is it working?" : {
       "comment" : "Effect card"
+    },
+    "Join WG" : {
+      "comment" : "Join a WG action"
+    },
+    "Join your flatmates with their invite code, or start a new WG and share yours." : {
+      "comment" : "Join or create a WG"
     },
     "kg CO₂" : {
       "comment" : "Weekly CO₂ unit"
@@ -616,6 +678,15 @@
     "Leaky seals waste cooling" : {
       "comment" : "Quick win detail"
     },
+    "Leave" : {
+      "comment" : "Alert action"
+    },
+    "Leave this WG?" : {
+      "comment" : "Leave WG confirmation title"
+    },
+    "Leave WG" : {
+      "comment" : "Leave the WG action"
+    },
     "Lena" : {
       "comment" : "Sign-up name placeholder"
     },
@@ -637,6 +708,9 @@
     "Live SMARD forecast, matched to when you're home" : {
       "comment" : "Welcome feature 2 subtitle"
     },
+    "Loading" : {
+      "comment" : "Loading indicator"
+    },
     "loads in green hours" : {
       "comment" : "Habit effectiveness metric"
     },
@@ -645,6 +719,9 @@
     },
     "Log in" : {
       "comment" : "Log-in primary action\nSign-up footer link\nTop-right button on the last intro page"
+    },
+    "Log out" : {
+      "comment" : "Privacy action"
     },
     "Low" : {
       "comment" : "Effort level"
@@ -664,6 +741,12 @@
     "Makes habits shared" : {
       "comment" : "Quick win detail"
     },
+    "Measured on our server" : {
+      "comment" : "Green software headline without sprint data"
+    },
+    "Medium" : {
+      "comment" : "Impact or effort level"
+    },
     "Midday" : {
       "comment" : "Part of day"
     },
@@ -672,6 +755,9 @@
     },
     "Name" : {
       "comment" : "Sign-up field"
+    },
+    "Names must have 1 to 50 characters." : {
+      "comment" : "API error"
     },
     "Network per day" : {
       "comment" : "Software metric"
@@ -775,11 +861,14 @@
     "Personalises" : {
       "comment" : "Tag explaining what a setup answer affects"
     },
-    "Placeholder values until we measure the first prototype." : {
-      "comment" : "Green software note"
-    },
     "Plan" : {
       "comment" : "Tab title"
+    },
+    "Please log in again" : {
+      "comment" : "Session expired title"
+    },
+    "Please log in again." : {
+      "comment" : "API error"
     },
     "Plug in during the window" : {
       "comment" : "Timing habit detail"
@@ -844,6 +933,9 @@
     "Reminders fade as it sticks" : {
       "comment" : "Reminders card"
     },
+    "Remove “%@”" : {
+      "comment" : "Remove a WG rule"
+    },
     "Reset password" : {
       "comment" : "Placeholder title for password reset"
     },
@@ -886,6 +978,9 @@
     "Set up your plan" : {
       "comment" : "Plan setup nav title"
     },
+    "Share" : {
+      "comment" : "Share the WG invite code"
+    },
     "Share check-ins anonymously with the R models" : {
       "comment" : "Setup toggle detail"
     },
@@ -895,8 +990,14 @@
     "Shared challenges and agreements" : {
       "comment" : "Coach focus detail"
     },
+    "Shares your WG invite code" : {
+      "comment" : "Share button hint"
+    },
     "Shorter showers" : {
       "comment" : "Habit H09"
+    },
+    "Sign agreement" : {
+      "comment" : "WG agreement action"
     },
     "Signed" : {
       "comment" : "WG agreement signatures"
@@ -922,6 +1023,9 @@
     "Smart power strip or timer plug" : {
       "comment" : "Habit H18"
     },
+    "Something went wrong. Please try again." : {
+      "comment" : "API error"
+    },
     "Soon" : {
       "comment" : "Reminder period"
     },
@@ -933,6 +1037,9 @@
     },
     "Start my plan" : {
       "comment" : "Plan summary primary action"
+    },
+    "Start this habit before checking in." : {
+      "comment" : "API error"
     },
     "Started" : {
       "comment" : "Plan habit started state"
@@ -980,17 +1087,35 @@
     "Swap remaining bulbs for LEDs" : {
       "comment" : "Habit H17"
     },
+    "That didn't work" : {
+      "comment" : "Error alert title"
+    },
+    "The Green Hours forecast isn't ready yet. Please try again later." : {
+      "comment" : "API error"
+    },
+    "The server sent an unexpected answer. Please try again later." : {
+      "comment" : "API error"
+    },
     "Thermostat set point" : {
       "comment" : "Impact metric"
     },
     "This app's own footprint" : {
       "comment" : "Impact link detail"
     },
+    "This invite code is not valid." : {
+      "comment" : "API error"
+    },
     "This screen is coming soon." : {
       "comment" : "Placeholder screen message"
     },
+    "This week" : {
+      "comment" : "Weekly card title without a WG"
+    },
     "This week · WG %@" : {
       "comment" : "Weekly card title"
+    },
+    "This WG is already full." : {
+      "comment" : "API error"
     },
     "Three hands high-fiving above a small house with a sprouting plant." : {
       "comment" : "Intro page 3 illustration description"
@@ -1010,8 +1135,33 @@
     "Tips ranked for your flat, check-ins that turn them into routine, and a WG challenge to share the wins." : {
       "comment" : "Intro page 3 body"
     },
+    "Today · %@ · %@ forecast" : {
+      "comment" : "Forecast day label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Today · %1$@ · %2$@ forecast"
+          }
+        }
+      }
+    },
+    "Tomorrow · %@ · %@ forecast" : {
+      "comment" : "Forecast day label",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Tomorrow · %1$@ · %2$@ forecast"
+          }
+        }
+      }
+    },
     "Tomorrow · Tue 24 Nov · SMARD forecast" : {
       "comment" : "Forecast day label"
+    },
+    "Too many failed attempts. Try again in a few minutes." : {
+      "comment" : "API error"
     },
     "Trends and habit strength" : {
       "comment" : "Coach focus detail"
@@ -1019,8 +1169,14 @@
     "Try \"shower\" or \"laundry\"" : {
       "comment" : "Catalogue search placeholder"
     },
+    "Try again" : {
+      "comment" : "Retry loading a screen"
+    },
     "Two flatmates relaxing in a cosy living room beneath a rising energy bar chart." : {
       "comment" : "Intro page 1 illustration description"
+    },
+    "Typical values per request since the last restart." : {
+      "comment" : "Green software note without sprint data"
     },
     "Under 5 min" : {
       "comment" : "Shower duration option"
@@ -1028,8 +1184,11 @@
     "Understand" : {
       "comment" : "Intro page 1 topic"
     },
-    "Use Face ID" : {
-      "comment" : "Log-in biometric action"
+    "Undo check-in" : {
+      "comment" : "Habit secondary action"
+    },
+    "Use suggested rules" : {
+      "comment" : "WG agreement action"
     },
     "User type 1 of 3 · R k-means" : {
       "comment" : "User type source"
@@ -1045,6 +1204,9 @@
     },
     "Washer has a delay timer" : {
       "comment" : "Setup toggle"
+    },
+    "We couldn't reach the server. Check your connection and try again." : {
+      "comment" : "API error"
     },
     "We use the usual setup" : {
       "comment" : "Hot water option detail"
@@ -1087,6 +1249,9 @@
     "WG invite code (optional)" : {
       "comment" : "Sign-up field"
     },
+    "WG name" : {
+      "comment" : "New WG field"
+    },
     "What each input is used for" : {
       "comment" : "Impact link detail"
     },
@@ -1114,14 +1279,29 @@
     "Why this is for you" : {
       "comment" : "Recommendation reasons header"
     },
+    "Yearly electricity use must be more than 0 kWh." : {
+      "comment" : "API error"
+    },
     "Yearly kWh from your bill (optional)" : {
       "comment" : "Setup field"
+    },
+    "You can build up to 3 habits at once. Keep going with those first." : {
+      "comment" : "API error"
+    },
+    "You can join again with an invite code. If you're the last member, the WG is deleted." : {
+      "comment" : "Leave WG confirmation message"
+    },
+    "You're already in a WG." : {
+      "comment" : "API error"
     },
     "You're home" : {
       "comment" : "Chart legend"
     },
     "You're home Saturdays 12–15" : {
       "comment" : "Habit H01 reason"
+    },
+    "You've picked every habit that fits your home for now." : {
+      "comment" : "Plan without a next habit"
     },
     "your baseline, compared with similar WGs" : {
       "comment" : "What the household answers personalise"
@@ -1132,6 +1312,9 @@
     "Your impact" : {
       "comment" : "Impact title"
     },
+    "Your password needs at least 8 characters." : {
+      "comment" : "API error"
+    },
     "Your plan is ready" : {
       "comment" : "Plan summary eyebrow"
     },
@@ -1140,6 +1323,9 @@
     },
     "Your plan, check-ins and settings will be removed. This can't be undone." : {
       "comment" : "Delete account confirmation message"
+    },
+    "Your session has ended." : {
+      "comment" : "Session expired message"
     },
     "Your timing habits" : {
       "comment" : "Green Hours section"
@@ -1150,17 +1336,28 @@
     "Your WG" : {
       "comment" : "WG title"
     },
+    "Your WG hasn't agreed on any rules yet." : {
+      "comment" : "WG agreement empty state"
+    },
     "Your WG is heating-heavy" : {
       "comment" : "Recommendation reason"
     },
     "Your WG is heating-heavy." : {
       "comment" : "Plan headline"
     },
-    "Your WG saved 4.1 kg of CO₂ this week." : {
-      "comment" : "Log-in subtitle"
-    },
     "Your WG vs. similar WGs (%lld kg)" : {
       "comment" : "Footprint comparison"
+    },
+    "Your WG's user type, 1 of %lld found by R %@" : {
+      "comment" : "User type explanation",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "new",
+            "value" : "Your WG's user type, 1 of %1$lld found by R %2$@"
+          }
+        }
+      }
     },
     "Your WG's user type, 1 of 3 found by R k-means" : {
       "comment" : "User type explanation"

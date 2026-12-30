@@ -3,18 +3,20 @@ import Foundation
 /// The personalised plan shown on `v4 O7 Your plan`.
 struct PlanSummary: Equatable, Sendable {
     /// Short segment name, e.g. "Heating-heavy".
-    let userTypeName: String
+    /// `nil` until R assigns user types.
+    let userTypeName: String?
     /// Where the segment comes from, e.g. "User type 1 of 3 · R k-means".
-    let userTypeSource: String
+    let userTypeSource: String?
     let headline: String
     let explanation: String
-    let footprintKgPerMonth: Int
-    let similarWGsKgPerMonth: Int
+    /// `nil` until R estimates footprints.
+    let footprintKgPerMonth: Int?
+    let similarWGsKgPerMonth: Int?
     let firstHabits: [RecommendedHabit]
 
     /// Share of the comparison bar to fill (own footprint vs. similar WGs).
     var footprintRatio: Double {
-        guard similarWGsKgPerMonth > 0 else { return 0 }
+        guard let footprintKgPerMonth, let similarWGsKgPerMonth, similarWGsKgPerMonth > 0 else { return 0 }
         return min(Double(footprintKgPerMonth) / Double(similarWGsKgPerMonth), 1)
     }
 }
@@ -29,15 +31,13 @@ struct RecommendedHabit: Equatable, Sendable {
 }
 
 /// Produces a plan from the setup answers.
-protocol PlanRecommending: Sendable {
-    func makePlan(from draft: PlanSetupDraft) -> PlanSummary
+protocol PlanRecommending {
+    @MainActor func makePlan(from draft: PlanSetupDraft) async throws -> PlanSummary
 }
 
-/// Placeholder recommender returning the Figma sample plan.
-///
-/// TODO: Replace with the R k-means clustering / ranking service once its API is available.
+/// Returns the Figma sample plan, for tests and debug deep links.
 struct StubPlanRecommender: PlanRecommending {
-    func makePlan(from draft: PlanSetupDraft) -> PlanSummary {
+    nonisolated func makePlan(from draft: PlanSetupDraft) -> PlanSummary {
         PlanSummary(
             userTypeName: String(localized: "Heating-heavy", comment: "User type name"),
             userTypeSource: String(localized: "User type 1 of 3 · R k-means", comment: "User type source"),

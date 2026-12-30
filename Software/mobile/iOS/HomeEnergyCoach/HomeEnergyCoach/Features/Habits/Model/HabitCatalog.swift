@@ -40,8 +40,9 @@ struct Habit: Equatable, Sendable, Identifiable {
 
 /// The renter-friendly habit catalogue.
 ///
-/// TODO: Load the full catalogue (22 habits) from the backend. The design names only the 16
-/// below; H06, H10, H11, H13, H15 and H16 are not specified, so they're not invented here.
+/// Holds the localized titles; which habits exist is decided by `GET /habits`.
+/// The design names only the 16 below; H06, H10, H11, H13, H15 and H16 are not specified,
+/// so they're not invented here.
 enum HabitCatalog {
     static let all: [Habit] = [
         Habit(code: "H01", title: String(localized: "Run laundry in green hours", comment: "Habit H01"), category: .timing, topic: String(localized: "laundry", comment: "Habit topic")),

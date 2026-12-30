@@ -12,26 +12,39 @@ final class HabitDetailViewModel {
     init(detail: HabitDetail, todayIndex: Int) {
         self.detail = detail
         self.todayIndex = min(max(todayIndex, 0), 6)
-        hasCheckedInToday = detail.checkIns.last?[self.todayIndex] == .done
+        let today: CheckInState = detail.checkIns.last?[self.todayIndex] ?? CheckInState.none
+        hasCheckedInToday = today != CheckInState.none
     }
 
-    var automaticityText: String { "\(Int((detail.automaticity * 100).rounded()))%" }
+    /// e.g. "35%", or "–" before the first analysis.
+    var automaticityText: String { detail.automaticity.map(Self.percent) ?? "–" }
 
     var progressNote: String {
-        String(
-            localized: "Day \(detail.day). Habits take about \(detail.typicalDays) days on average, and one missed day doesn't reset your progress.",
+        guard let day = detail.day else {
+            return String(localized: "Habits take about \(detail.typicalDays) days on average.", comment: "Habit strength explanation, not started")
+        }
+        return String(
+            localized: "Day \(day). Habits take about \(detail.typicalDays) days on average, and one missed day doesn't reset your progress.",
             comment: "Habit strength explanation"
         )
     }
 
-    var beforeText: String { "\(Int((detail.before * 100).rounded()))%" }
-    var afterText: String { "\(Int((detail.after * 100).rounded()))%" }
+    var beforeText: String? { detail.before.map(Self.percent) }
+    var afterText: String? { detail.after.map(Self.percent) }
+
+    private nonisolated static func percent(_ share: Double) -> String { "\(Int((share * 100).rounded()))%" }
 
     /// Records today's check-in in the current week.
-    func checkInToday() {
+    func checkInToday(as state: CheckInState = .done) {
         guard !hasCheckedInToday, !detail.checkIns.isEmpty else { return }
-        detail.checkIns[detail.checkIns.count - 1][todayIndex] = .done
+        detail.checkIns[detail.checkIns.count - 1][todayIndex] = state
         hasCheckedInToday = true
+    }
+
+    func undoCheckInToday() {
+        guard hasCheckedInToday, !detail.checkIns.isEmpty else { return }
+        detail.checkIns[detail.checkIns.count - 1][todayIndex] = CheckInState.none
+        hasCheckedInToday = false
     }
 }
 
@@ -39,6 +52,8 @@ final class HabitDetailViewModel {
 
 enum GridIntensity: Equatable {
     case window, clean, medium, high
+    /// No forecast for this hour.
+    case unknown
 }
 
 @MainActor
@@ -55,7 +70,7 @@ final class GreenHoursViewModel {
 
     func intensity(at hour: Int) -> GridIntensity {
         if forecast.window.contains(hour) { return .window }
-        let grams = forecast.gramsPerKWh[hour]
+        guard let grams = forecast.gramsPerKWh[hour] else { return .unknown }
         if grams <= Self.cleanThreshold { return .clean }
         if grams >= Self.highThreshold { return .high }
         return .medium
@@ -68,7 +83,7 @@ final class GreenHoursViewModel {
 
     /// Mean intensity inside the window, rounded down to 10 g ("about 180 g").
     var windowGrams: Int {
-        let values: [Int] = forecast.window.map { forecast.gramsPerKWh[$0] }
+        let values: [Int] = forecast.window.compactMap { forecast.gramsPerKWh[$0] }
         guard !values.isEmpty else { return 0 }
         let mean = Double(values.reduce(0, +)) / Double(values.count)
         let tens = (mean / 10).rounded(.down)
@@ -77,8 +92,8 @@ final class GreenHoursViewModel {
 
     var peak: (hour: Int, grams: Int) {
         var best = (hour: 0, grams: Int.min)
-        for (hour, grams) in forecast.gramsPerKWh.enumerated() where grams > best.grams {
-            best = (hour, grams)
+        for (hour, value) in forecast.gramsPerKWh.enumerated() {
+            if let grams = value, grams > best.grams { best = (hour, grams) }
         }
         return best
     }
@@ -109,7 +124,7 @@ final class HabitCatalogueViewModel {
     var query = ""
     var category: HabitCategory?
 
-    init(habits: [Habit] = HabitCatalog.all, inPlan: Set<String> = ["H01", "H05"], nextCode: String? = "H07") {
+    init(habits: [Habit], inPlan: Set<String>, nextCode: String?) {
         self.habits = habits
         self.inPlan = inPlan
         self.nextCode = nextCode
@@ -150,6 +165,11 @@ final class QuickWinsViewModel {
 
     var doneCount: Int { items.filter(\.isDone).count }
 
+    /// Takes over the list as saved by the server.
+    func replaceItems(_ items: [QuickWin]) {
+        self.items = items
+    }
+
     func toggle(_ code: String) {
         guard let index = items.firstIndex(where: { $0.code == code }) else { return }
         items[index].isDone.toggle()
@@ -186,11 +206,29 @@ final class WGViewModel {
     /// Each member's share of the goal, for the stacked bar.
     var contributionFractions: [Double] {
         guard overview.goal > 0 else { return overview.contributions.map { _ in 0 } }
-        return overview.contributions.map { Double($0) / Double(overview.goal) }
+        return overview.contributions.map { Double($0 ?? 0) / Double(overview.goal) }
     }
 
     var unsignedMembers: [Flatmate] {
-        overview.members.filter { !overview.signedBy.contains($0.name) }
+        overview.members.filter { !overview.signedBy.contains($0.id) }
+    }
+
+    /// Whether the signed-in user still has to sign.
+    var needsMySignature: Bool {
+        !overview.rules.isEmpty && unsignedMembers.contains(where: \.isMe)
+    }
+
+    /// The API accepts at most 10 rules.
+    var canAddRule: Bool { overview.rules.count < 10 }
+
+    func rules(adding text: String) -> [WGOverview.Rule] {
+        overview.rules + [WGOverview.Rule(text: text, code: nil)]
+    }
+
+    func rules(removingAt index: Int) -> [WGOverview.Rule] {
+        var rules = overview.rules
+        rules.remove(at: index)
+        return rules
     }
 
     var signatureStatus: String {
@@ -205,39 +243,10 @@ final class WGViewModel {
 
 // MARK: - 09 Data & privacy
 
-/// User-controlled privacy switches, persisted locally.
-struct PrivacySettings: Codable, Equatable, Sendable {
+/// User-controlled privacy switches, stored with the account.
+struct PrivacySettings: Equatable, Sendable {
     var shareProgressWithWG = true
     /// Anonymous model training is opt-in (GDPR).
     var improveRecommendations = false
     var reminders = true
-}
-
-protocol PrivacySettingsStoring: AnyObject {
-    var settings: PrivacySettings { get set }
-    func reset()
-}
-
-final class UserDefaultsPrivacySettingsStore: PrivacySettingsStoring {
-    private let defaults: UserDefaults
-    private let key = "privacySettings"
-
-    init(defaults: UserDefaults = .standard) {
-        self.defaults = defaults
-    }
-
-    var settings: PrivacySettings {
-        get {
-            guard let data = defaults.data(forKey: key),
-                  let settings = try? JSONDecoder().decode(PrivacySettings.self, from: data) else { return PrivacySettings() }
-            return settings
-        }
-        set {
-            defaults.set(try? JSONEncoder().encode(newValue), forKey: key)
-        }
-    }
-
-    func reset() {
-        defaults.removeObject(forKey: key)
-    }
 }

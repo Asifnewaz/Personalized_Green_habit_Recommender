@@ -2,13 +2,19 @@ import UIKit
 
 /// Figma `v4 03 Habit` — progress, check-ins and effectiveness of one habit.
 final class HabitDetailViewController: FormScreenViewController {
-    /// Called after the user checks in for today.
-    var onCheckIn: (() -> Void)?
+    /// Saves today's check-in and returns how it was rated.
+    var onCheckIn: (@MainActor () async throws -> CheckInState)?
+    /// Removes today's check-in.
+    var onUndoCheckIn: (@MainActor () async throws -> Void)?
+    /// Called after the check-in was saved.
+    var onDidCheckIn: (() -> Void)?
 
     private let viewModel: HabitDetailViewModel
     private let strengthBar = ProgressBarView(height: 8, trackColor: UIColor.white.withAlphaComponent(0.14), fillColor: AppColor.lime)
     private let checkInGrid = UIView.stack([], spacing: 8)
     private let checkInButton = AppButton(kind: .primary, title: String(localized: "Check in today", comment: "Habit primary action"))
+    /// Not in Figma: takes back an accidental check-in.
+    private let undoButton = AppButton(kind: .ghost, title: String(localized: "Undo check-in", comment: "Habit secondary action"))
     private var hasAnimated = false
 
     init(viewModel: HabitDetailViewModel) {
@@ -28,11 +34,16 @@ final class HabitDetailViewController: FormScreenViewController {
         let title = StyledLabel.make(detail.title, style: .h1)
         title.accessibilityTraits = .header
 
-        setContent([tags, title, makeStrengthCard(), makeCheckInCard(), makeRemindersCard(), makeEffectCard()],
-                   actions: [checkInButton])
+        var blocks: [UIView] = [tags, title, makeStrengthCard(), makeCheckInCard(), makeRemindersCard()]
+        // Shown once R has a before/after result.
+        if let before = viewModel.beforeText, let after = viewModel.afterText {
+            blocks.append(makeEffectCard(beforeText: before, afterText: after))
+        }
+        setContent(blocks, actions: [checkInButton, undoButton])
         renderCheckIns()
 
         checkInButton.addAction(UIAction { [weak self] _ in self?.checkIn() }, for: .primaryActionTriggered)
+        undoButton.addAction(UIAction { [weak self] _ in self?.undoCheckIn() }, for: .primaryActionTriggered)
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -45,7 +56,7 @@ final class HabitDetailViewController: FormScreenViewController {
     // MARK: - Cards
 
     private func makeStrengthCard() -> UIView {
-        strengthBar.progress = viewModel.detail.automaticity
+        strengthBar.progress = viewModel.detail.automaticity ?? 0
         let value = UIView.stack([
             StyledLabel.make(viewModel.automaticityText, style: .stat, color: AppColor.onInk, lines: 1),
             StyledLabel.make(String(localized: "automatic", comment: "Habit strength unit"), style: .headline, color: AppColor.onInk2, lines: 1),
@@ -101,9 +112,10 @@ final class HabitDetailViewController: FormScreenViewController {
         checkInGrid.accessibilityLabel = String(localized: "\(total) check-ins in the last 4 weeks", comment: "Check-in grid summary")
 
         checkInButton.isEnabled = !viewModel.hasCheckedInToday
-        if viewModel.hasCheckedInToday {
-            checkInButton.title = String(localized: "Checked in today", comment: "Habit primary action done")
-        }
+        checkInButton.title = viewModel.hasCheckedInToday
+            ? String(localized: "Checked in today", comment: "Habit primary action done")
+            : String(localized: "Check in today", comment: "Habit primary action")
+        undoButton.isHidden = !viewModel.hasCheckedInToday
     }
 
     private func makeRemindersCard() -> UIView {
@@ -125,7 +137,7 @@ final class HabitDetailViewController: FormScreenViewController {
         ], spacing: 10))
     }
 
-    private func makeEffectCard() -> UIView {
+    private func makeEffectCard(beforeText: String, afterText: String) -> UIView {
         func column(_ value: String, color: UIColor, caption: String) -> UIView {
             UIView.stack([
                 StyledLabel.make(value, style: .stat, color: color, lines: 1),
@@ -135,12 +147,12 @@ final class HabitDetailViewController: FormScreenViewController {
         let metric = viewModel.detail.metric
         let arrow = UIImageView(image: UIImage(resource: .iconArrowRight))
         arrow.setContentHuggingPriority(.required, for: .horizontal)
-        let before = column(viewModel.beforeText, color: AppColor.ink3, caption: String(localized: "\(metric) before", comment: "Effect before"))
-        let after = column(viewModel.afterText, color: AppColor.green, caption: String(localized: "\(metric) now", comment: "Effect after"))
+        let before = column(beforeText, color: AppColor.ink3, caption: String(localized: "\(metric) before", comment: "Effect before"))
+        let after = column(afterText, color: AppColor.green, caption: String(localized: "\(metric) now", comment: "Effect after"))
         let row = UIView.stack([before, arrow, after], axis: .horizontal, spacing: 16, alignment: .center)
         before.widthAnchor.constraint(equalTo: after.widthAnchor).isActive = true
         row.isAccessibilityElement = true
-        row.accessibilityLabel = String(localized: "\(viewModel.beforeText) \(metric) before, \(viewModel.afterText) now", comment: "Effect summary")
+        row.accessibilityLabel = String(localized: "\(beforeText) \(metric) before, \(afterText) now", comment: "Effect summary")
 
         return CardView(content: UIView.stack([
             StyledLabel.section(String(localized: "Is it working?", comment: "Effect card")),
@@ -149,10 +161,39 @@ final class HabitDetailViewController: FormScreenViewController {
         ], spacing: 10))
     }
 
+    private func undoCheckIn() {
+        guard let onUndoCheckIn, !undoButton.isLoading else { return }
+        undoButton.isLoading = true
+        Task { [weak self] in
+            do {
+                try await onUndoCheckIn()
+                guard let self else { return }
+                undoButton.isLoading = false
+                viewModel.undoCheckInToday()
+                renderCheckIns()
+            } catch {
+                self?.undoButton.isLoading = false
+                self?.presentError(error)
+            }
+        }
+    }
+
     private func checkIn() {
-        viewModel.checkInToday()
-        renderCheckIns()
-        UINotificationFeedbackGenerator().notificationOccurred(.success)
-        onCheckIn?()
+        guard let onCheckIn, !checkInButton.isLoading else { return }
+        checkInButton.isLoading = true
+        Task { [weak self] in
+            do {
+                let state = try await onCheckIn()
+                guard let self else { return }
+                checkInButton.isLoading = false
+                viewModel.checkInToday(as: state)
+                renderCheckIns()
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+                onDidCheckIn?()
+            } catch {
+                self?.checkInButton.isLoading = false
+                self?.presentError(error)
+            }
+        }
     }
 }

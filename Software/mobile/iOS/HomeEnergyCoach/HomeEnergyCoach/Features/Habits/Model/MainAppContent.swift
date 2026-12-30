@@ -1,7 +1,8 @@
 import Foundation
 
-// Sample content for the main-app screens, mirroring the Figma `v4 · 2 · Main app` frames.
-// TODO: Replace each `.sample` with data from the backend (R models, SMARD, check-ins).
+// Content of the main-app screens. The app fills these from the API (`RemoteMainAppData`);
+// each `.sample` mirrors the Figma `v4 · 2 · Main app` frames for tests and debug deep links.
+// Optional values are ones the backend can't provide yet; the screens hide them.
 
 // MARK: - 02 Plan
 
@@ -10,10 +11,10 @@ struct PlanRecommendation: Equatable, Sendable {
     let categoryLine: String
     let title: String
     let reasons: [String]
-    let impact: String
-    let impactLevel: Int
-    let effort: String
-    let timing: String
+    let impact: String?
+    let impactLevel: Int?
+    let effort: String?
+    let timing: String?
 }
 
 struct HabitSuggestion: Equatable, Sendable {
@@ -24,7 +25,8 @@ struct HabitSuggestion: Equatable, Sendable {
 }
 
 struct PlanTabContent: Equatable, Sendable {
-    let next: PlanRecommendation
+    /// `nil` when every suitable habit is started or dismissed.
+    let next: PlanRecommendation?
     let alternatives: [HabitSuggestion]
 
     static let sample = PlanTabContent(
@@ -74,14 +76,17 @@ struct HabitDetail: Equatable, Sendable {
     let code: String
     let categoryLine: String
     let title: String
-    let automaticity: Double
-    let day: Int
+    /// `nil` until the first nightly analysis.
+    let automaticity: Double?
+    /// `nil` when the habit hasn't been started.
+    let day: Int?
     let typicalDays: Int
     /// Four weeks × seven days (Monday first); the last row is the current week.
     var checkIns: [[CheckInState]]
     let reminderStages: [ReminderStage]
-    let before: Double
-    let after: Double
+    /// Before/after shares; `nil` until R has a result.
+    let before: Double?
+    let after: Double?
     let metric: String
 
     static let sample = HabitDetail(
@@ -121,8 +126,8 @@ struct TimingSuggestion: Equatable, Sendable {
 }
 
 struct GreenHoursForecast: Equatable, Sendable {
-    /// Grid intensity per hour (g CO₂/kWh), 00–23.
-    let gramsPerKWh: [Int]
+    /// Grid intensity per hour (g CO₂/kWh), 00–23. `nil` for hours the forecast doesn't cover.
+    let gramsPerKWh: [Int?]
     /// Hours the user is usually home.
     let homeHours: Set<Int>
     let window: Range<Int>
@@ -184,47 +189,64 @@ struct QuickWin: Equatable, Sendable {
 enum MemberColor: Sendable { case greenSoft, lime, card }
 
 struct Flatmate: Equatable, Sendable {
+    /// Names aren't unique, so members are matched by ID.
+    let id: String
     let name: String
     let avatarColor: MemberColor
+    /// The signed-in user.
+    let isMe: Bool
+
+    init(id: String? = nil, name: String, avatarColor: MemberColor, isMe: Bool = false) {
+        self.id = id ?? name
+        self.name = name
+        self.avatarColor = avatarColor
+        self.isMe = isMe
+    }
+
     var initial: String { name.first.map(String.init) ?? "" }
 }
 
 struct WGOverview: Equatable, Sendable {
     let name: String
+    let inviteCode: String
     let members: [Flatmate]
     let challengeMonth: String
     let daysLeft: Int
     let challengeTitle: String
     let goal: Int
-    /// Loads per member, in `members` order.
-    let contributions: [Int]
+    /// Includes flatmates who don't share their progress.
+    let total: Int
+    /// Loads per member, in `members` order. `nil` for flatmates who don't share their progress.
+    let contributions: [Int?]
     let agreementCode: String
-    let rules: [(text: String, code: String)]
+    let rules: [Rule]
+    /// IDs of the members who signed.
     let signedBy: Set<String>
 
-    var total: Int { contributions.reduce(0, +) }
-
-    static func == (lhs: WGOverview, rhs: WGOverview) -> Bool {
-        lhs.name == rhs.name && lhs.members == rhs.members && lhs.contributions == rhs.contributions && lhs.signedBy == rhs.signedBy
+    struct Rule: Equatable, Sendable {
+        let text: String
+        let code: String?
     }
 
     static let sample = WGOverview(
         name: "Sonnenhof",
+        inviteCode: "SONNE-12",
         members: [
             Flatmate(name: "Jonas", avatarColor: .greenSoft),
-            Flatmate(name: "Lena", avatarColor: .lime),
+            Flatmate(name: "Lena", avatarColor: .lime, isMe: true),
             Flatmate(name: "Mia", avatarColor: .card),
         ],
         challengeMonth: String(localized: "November", comment: "Challenge month"),
         daysLeft: 7,
         challengeTitle: String(localized: "30 laundry loads in green hours", comment: "WG challenge title"),
         goal: 30,
+        total: 14,
         contributions: [7, 6, 1],
         agreementCode: "H22",
         rules: [
-            (String(localized: "Doors closed between heated and unheated rooms", comment: "WG rule"), "H08"),
-            (String(localized: "20°C in shared rooms", comment: "WG rule"), "H05"),
-            (String(localized: "Laundry only in green hours", comment: "WG rule"), "H01"),
+            Rule(text: String(localized: "Doors closed between heated and unheated rooms", comment: "WG rule"), code: "H08"),
+            Rule(text: String(localized: "20°C in shared rooms", comment: "WG rule"), code: "H05"),
+            Rule(text: String(localized: "Laundry only in green hours", comment: "WG rule"), code: "H01"),
         ],
         signedBy: ["Jonas", "Lena"]
     )
@@ -245,18 +267,22 @@ struct ImpactComparison: Equatable, Sendable {
 
 struct ImpactSummary: Equatable, Sendable {
     let weeks: Int
-    let co2SavedKg: Int
+    let co2SavedKg: Double
     let automaticHabits: Int
     let habitsInProgress: Int
+    let quickWinsDone: Int
+    let quickWinsTotal: Int
     let comparisons: [ImpactComparison]
-    let userType: String
-    let userTypeDetail: String
+    let userType: String?
+    let userTypeDetail: String?
 
     static let sample = ImpactSummary(
         weeks: 6,
         co2SavedKg: 18,
         automaticHabits: 1,
         habitsInProgress: 3,
+        quickWinsDone: 2,
+        quickWinsTotal: 6,
         comparisons: [
             ImpactComparison(title: String(localized: "Laundry in green hours", comment: "Impact metric"), change: "20% → 75%", bars: (0.20, 0.75)),
             ImpactComparison(title: String(localized: "Thermostat set point", comment: "Impact metric"), change: "21.5 → 20.5 °C"),
@@ -274,7 +300,7 @@ struct GreenSoftwareReport: Equatable, Sendable {
         let icon: Icon
         let title: String
         let value: String
-        let change: String
+        let change: String?
     }
 
     let sprints: [(name: String, wattHours: Double)]
